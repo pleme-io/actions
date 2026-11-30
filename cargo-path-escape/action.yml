@@ -1,0 +1,30 @@
+name: 'pleme-io · cargo-path-escape'
+description: >-
+  Refuse a tracked Cargo.toml whose `path = "…"` resolves outside the
+  repository. CI checks out one repository, so a sibling-checkout dependency
+  is absent there; each one is annotated at its manifest line.
+branding: { icon: 'git-branch', color: 'red' }
+
+inputs:
+  blue:
+    description: 'The blue flake blue-setup installs when blue is not on PATH.'
+    required: false
+    default: 'github:pleme-io/blue'
+  github-token:
+    description: 'Passed to blue-setup for private flakes.'
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - id: has
+      shell: bash
+      run: if command -v blue >/dev/null; then echo "found=true" >> "$GITHUB_OUTPUT"; fi
+    - if: steps.has.outputs.found != 'true'
+      uses: pleme-io/actions/blue-setup@main
+      with:
+        blue: ${{ inputs.blue }}
+        github-token: ${{ inputs.github-token }}
+    - shell: bash
+      run: blue run "${{ github.action_path }}/run.b"

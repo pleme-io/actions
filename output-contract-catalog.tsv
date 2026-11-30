@@ -5,8 +5,8 @@
 # its status at BOTH composite boundaries. Regenerate with:
 #     MODE=write <stdlib + output-contract-sync/run.tlisp>
 #
-# actions                391
-# routing tatara-script  358
+# actions                392
+# routing tatara-script  359
 # distinct keys written  369
 # dynamic key expansions 8
 # inner union (generated)377
@@ -66,7 +66,7 @@ blue-reuse	own-runner	-	0	7
 blue-service-release	own-runner	-	0	11
 blue-setup	own-runner	-	0	1
 blue-shift	own-runner	-	0	2
-blue-test	own-runner	-	0	2
+blue-test	tatara-script	-	0	2
 branch-protect-sync	tatara-script	run.tlisp	1	1
 breathe-band-lint	tatara-script	run.tlisp	4	4
 breathe-runner	tatara-script	run.tlisp	5	5
@@ -83,6 +83,7 @@ caixa-publish-to-git	tatara-script	run.tlisp	2	2
 caixa-render	tatara-script	run.tlisp	2	2
 caixa-render-pr	tatara-script	run.tlisp	3	3
 cargo-bump	tatara-script	run.tlisp	3	3
+cargo-path-escape	own-runner	-	0	0
 cargo-publish-crate	tatara-script	run.tlisp	4	4
 cargo-publish-each-member	tatara-script	run.tlisp	3	3
 cargo-run-bin	tatara-script	run.tlisp	2	2
