@@ -19,6 +19,10 @@ inputs:
     description: "Comma-separated extra targets, e.g. 'wasm32-unknown-unknown'"
     required: false
     default: ""
+  token:
+    description: "Token nix uses for github.com fetches, so the toolchain flakes resolve under the token's rate limit rather than the runner IP's shared anonymous one"
+    required: false
+    default: ${{ github.token }}
 
 runs:
   using: composite
@@ -36,6 +40,7 @@ runs:
         TOOLCHAIN: ${{ inputs.toolchain }}
         COMPONENTS: ${{ inputs.components }}
         TARGETS: ${{ inputs.targets }}
+        NIX_CONFIG: "${{ env.NIX_CONFIG }}\n${{ inputs.token != '' && format('extra-access-tokens = github.com={0}', inputs.token) || '' }}"
       run: |
         out=$(nix --extra-experimental-features 'nix-command flakes' build --impure --no-link --print-out-paths --file "${{ github.action_path }}/toolchain.nix" --argstr toolchain "$TOOLCHAIN" --argstr components "$COMPONENTS" --argstr targets "$TARGETS")
         echo "$out/bin" >> "$GITHUB_PATH"
