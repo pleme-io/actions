@@ -40,6 +40,11 @@ runs:
     # confined to the branch that actually incurs it.
     - if: inputs.wasm-pack == 'true'
       uses: DeterminateSystems/nix-installer-action@main
+    - name: Install wasm-pack
+      if: inputs.wasm-pack == 'true'
+      uses: pleme-io/actions/nix-tool@main
+      with:
+        installable: nixpkgs-2405#wasm-pack
     - id: src
       shell: bash
       run: |

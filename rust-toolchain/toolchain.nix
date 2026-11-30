@@ -4,7 +4,8 @@
   targets ? "",
 }:
 let
-  nixpkgs = builtins.getFlake "github:NixOS/nixpkgs/nixos-26.05";
+  lock = builtins.fromJSON (builtins.readFile ../flake.lock);
+  nixpkgs = builtins.fetchTree lock.nodes.${lock.nodes.root.inputs.nixpkgs-2605}.locked;
   rustOverlay = builtins.getFlake "github:oxalica/rust-overlay";
   pkgs = import nixpkgs.outPath {
     system = builtins.currentSystem;

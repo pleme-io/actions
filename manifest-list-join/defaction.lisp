@@ -92,7 +92,7 @@
       :name "regctl-ref"
       :type :string
       :required nil
-      :default "github:NixOS/nixpkgs/nixos-24.05#regctl")
+      :default "nixpkgs-2405#regctl")
     (
       :name "doca-ref"
       :type :string

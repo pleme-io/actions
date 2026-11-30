@@ -28,6 +28,9 @@ outputs:
   files-scanned:
     description: "Count of action.yml files the scan examined — a zero here means the gate proved nothing."
     value: ${{ steps.scan.outputs.files-scanned }}
+  nix-fetch-files-scanned:
+    description: "Count of action.yml, *.tlisp and *.nix files the nix-fetch scan examined: a floating github:NixOS/nixpkgs/<branch> ref, or a nix run/build of a github: ref in a file that sets no access-tokens, is a violation."
+    value: ${{ steps.scan.outputs.nix-fetch-files-scanned }}
 
 runs:
   using: composite

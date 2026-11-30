@@ -12,12 +12,16 @@ branding:
 
 inputs:
   installable:
-    description: "Flake installable, e.g. github:NixOS/nixpkgs/nixos-24.05#cargo-edit."
+    description: "Flake installable. A nixpkgs tool is named by a root input of this repo's flake (nixpkgs-2405#cargo-edit, nixpkgs-2605#cargo-audit, nixpkgs#<attr>) and resolves to the rev locked in its flake.lock, never a branch. Any other ref (github:owner/repo/<rev>#attr) is used as given."
     required: true
   output:
     description: "Derivation output that carries bin/. Multi-output packages (gcc) need it named; one-output packages take the default."
     required: false
     default: "out"
+  github-token:
+    description: "Token nix sends to github.com when it fetches or resolves a github: ref, as extra-access-tokens, so the fetch is not anonymous and not rate limited per runner IP. A token already in the runner's nix.conf or an inherited NIX_CONFIG wins. Empty sends none."
+    required: false
+    default: ${{ github.token }}
 
 outputs:
   bin-dir:
@@ -32,8 +36,11 @@ runs:
       env:
         INSTALLABLE: ${{ inputs.installable }}
         OUTPUT: ${{ inputs.output }}
+        NIX_CONFIG: |
+          ${{ env.NIX_CONFIG }}
+          ${{ inputs.github-token && format('extra-access-tokens = github.com={0}', inputs.github-token) || '' }}
       run: |
-        out=$(nix build --no-link --print-out-paths "${INSTALLABLE}^${OUTPUT}")
+        out=$(nix build --no-link --print-out-paths --inputs-from "${{ github.action_path }}/.." "${INSTALLABLE}^${OUTPUT}")
         test -d "$out/bin" || { echo "::error::nix-tool: ${INSTALLABLE}^${OUTPUT} has no bin/ at $out"; exit 1; }
         echo "$out/bin" >> "$GITHUB_PATH"
         echo "bin-dir=$out/bin" >> "$GITHUB_OUTPUT"

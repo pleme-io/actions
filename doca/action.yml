@@ -164,6 +164,9 @@ runs:
       shell: bash
       run: nix run github:pleme-io/substrate#oci-push -- ${{ inputs.operation }}
       env:
+        NIX_CONFIG: |
+          ${{ env.NIX_CONFIG }}
+          ${{ github.token && format('extra-access-tokens = github.com={0}', github.token) || '' }}
         INPUT_REGISTRY: ${{ inputs.registry }}
         INPUT_IMAGE: ${{ inputs.image }}
         INPUT_TAG: ${{ inputs.tag }}

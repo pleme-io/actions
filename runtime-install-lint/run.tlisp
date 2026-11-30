@@ -128,12 +128,31 @@
 
 (define wf-out (string-trim (stdout-of wf-r)))
 
+(define nix-fetch-awk-prog
+  (string-append
+    "/^[ \\t]*#/ { next; }\n"
+    "/^[ \\t]*;/ { next; }\n"
+    "/access-tokens/ { tok = 1; }\n"
+    "/github:[Nn]ix[Oo][Ss]\\/nixpkgs/ && !/github:[Nn]ix[Oo][Ss]\\/nixpkgs\\/[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]/ { floating = 1; }\n"
+    "/^[ \\t]*(run: )?nix (run|build|shell|profile) .*github:/ { nixgh = 1; }\n"
+    "END {\n"
+    "  if (floating) print FILENAME \" (floating nixpkgs ref: install through nix-tool as nixpkgs-<channel>#<attr>, locked in flake.lock)\";\n"
+    "  if (nixgh && !tok) print FILENAME \" (nix fetches a github: ref with no access-tokens: install through nix-tool or pass the job token)\";\n"
+    "}"))
+
+(define nix-fetch-find
+  "find . -mindepth 2 -path './.*' -prune -o -path './_*' -prune -o -path './runtime-install-lint/*' -prune -o -path '*/tests/*' -prune -o \\( -name 'action.yml' -o -name '*.tlisp' -o -name '*.nix' \\) -print")
+
+(define nix-fetch-r
+  (exec-capture "sh" "-c" (string-append nix-fetch-find " | xargs -I{} awk '" nix-fetch-awk-prog "' {}")))
+
+(define nix-fetch-out (string-trim (stdout-of nix-fetch-r)))
+
 ;; Both scans' offending-file lists, merged for one report pass.
-(define combined
-  (cond
-    ((equal? out "") wf-out)
-    ((equal? wf-out "") out)
-    (else (string-append out "\n" wf-out))))
+(define (join-nonempty parts)
+  (string-join "\n" (filter (lambda (p) (not (equal? p ""))) parts)))
+
+(define combined (join-nonempty (list out wf-out nix-fetch-out)))
 
 (define files-r
   (exec-capture "sh"
@@ -150,6 +169,9 @@
     ;; is the same idea), so a lint permanently reporting 0 cannot be used as
     ;; its own evidence — and "0 violations across 0 files" reads as a pass.
     "{ find . -path './_*' -prune -o -path './runtime-install-lint' -prune -o \\( -name 'action.yml' -o -name 'run.tlisp' \\) -print; find . -path './_*' -prune -o -path '*/.github/workflows/*' \\( -name '*.yml' -o -name '*.yaml' \\) -print; } | wc -l"))
+
+(define nix-fetch-files
+  (string-trim (stdout-of (exec-capture "sh" "-c" (string-append nix-fetch-find " | wc -l")))))
 
 (define files (string-trim (stdout-of files-r)))
 
@@ -173,6 +195,7 @@
       (append-output (string-append "violations=" (string-format "{}" new-n)))
       (append-output (string-append "baselined=" (string-format "{}" baseline-n)))
       (append-output (string-append "files-scanned=" files))
+      (append-output (string-append "nix-fetch-files-scanned=" nix-fetch-files))
       (cond ((and (equal? fail-on "true") (> new-n 0)) (exit 1)) (else (exit 0))))
     ((equal? (car lines) "") (report-violations (cdr lines) new-n baseline-n))
     (else
@@ -201,6 +224,7 @@
     (append-output "violations=0")
     (append-output "baselined=0")
     (append-output (string-append "files-scanned=" files))
+    (append-output (string-append "nix-fetch-files-scanned=" nix-fetch-files))
     (exit 0))
   (else
     (log-error "runtime tool installation found:")

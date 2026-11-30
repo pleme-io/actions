@@ -62,7 +62,7 @@ runs:
     - name: Install yq
       uses: pleme-io/actions/nix-tool@main
       with:
-        installable: github:NixOS/nixpkgs/nixos-24.05#yq-go
+        installable: nixpkgs-2405#yq-go
 
     - name: Load stdlib + run.tlisp
       id: src

@@ -75,7 +75,7 @@ runs:
       # is exactly what 26.05 ships. Each pin needs its own judgement.
       uses: pleme-io/actions/nix-tool@main
       with:
-        installable: github:NixOS/nixpkgs/nixos-26.05#cargo-audit
+        installable: nixpkgs-2605#cargo-audit
 
     - name: Install Node (if needed)
       if: hashFiles('package.json') != ''

@@ -89,13 +89,6 @@
     ;; to recreate it.
     (exec-check "rm" "-f" report-path)
 
-    ;; Nix-installed, not runtime-curled: runtime-install-lint bans curl|sh and
-    ;; curl|tar, and a hash-verified store fetch cannot silently download a 404
-    ;; page in place of a binary. Exact-pinned to nixos-24.05 like secrets-scan
-    ;; rather than a floating `nixpkgs#trivy`.
-    (log-info "==> installing trivy (nix profile install, nixos-24.05)")
-    (exec-check "nix" "profile" "install" "github:NixOS/nixpkgs/nixos-24.05#trivy")
-
     (log-info (string-append "==> trivy fs " workdir " (severity " severity ")"))
     ;; --exit-code 0 deliberately: we judge by the REPORT, never by the exit
     ;; status, because trivy uses non-zero for both findings and operational

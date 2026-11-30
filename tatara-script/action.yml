@@ -665,6 +665,9 @@ outputs:
   new-version:
     description: "Forwarded from the script's GITHUB_OUTPUT (key: new-version)"
     value: ${{ steps.exec.outputs.new-version }}
+  nix-fetch-files-scanned:
+    description: "Forwarded from the script's GITHUB_OUTPUT (key: nix-fetch-files-scanned)"
+    value: ${{ steps.exec.outputs.nix-fetch-files-scanned }}
   node-group:
     description: "Forwarded (key: node-group) — breathe-runner node-group"
     value: ${{ steps.exec.outputs.node-group }}

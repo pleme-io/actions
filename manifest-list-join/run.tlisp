@@ -105,8 +105,8 @@
 ;;                 raw.githubusercontent.com fetch 404s). Empty (default)
 ;;                 keeps the unauthenticated path for a public cert URL.
 ;;   REGCTL_REF    flake ref `nix run` resolves when regctl is NOT baked
-;;                 (default github:NixOS/nixpkgs/nixos-24.05#regctl — the same
-;;                 exact-pinned channel the deleted install step used)
+;;                 (default nixpkgs-2405#regctl, the nixos-24.05 rev locked
+;;                 in this repo's flake.lock, put on PATH by nix-tool)
 ;;   DOCA_REF      read by the stdlib's oci:doca-argv, same shape
 ;;   RUNNER_TEMP   where the private credential directory is created
 ;;
@@ -340,7 +340,7 @@
 ;; `oci:doca-baked` exactly.
 (define (mlj:regctl-baked) (if (hash:cmd-present? "regctl") "regctl" ""))
 
-(define (mlj:regctl-ref) (env-get "REGCTL_REF" "github:NixOS/nixpkgs/nixos-24.05#regctl"))
+(define (mlj:regctl-ref) (env-get "REGCTL_REF" "nixpkgs-2405#regctl"))
 
 ;; The argv PREFIX for a regctl subcommand. Baked wins; `nix run` is the
 ;; fallback, and `--` separates nix's own args from regctl's.

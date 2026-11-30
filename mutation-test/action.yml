@@ -31,7 +31,7 @@ runs:
       # exact-pinned to nixos-24.05.
       uses: pleme-io/actions/nix-tool@main
       with:
-        installable: github:NixOS/nixpkgs/nixos-24.05#cargo-mutants
+        installable: nixpkgs-2405#cargo-mutants
     - id: src
       shell: bash
       run: |

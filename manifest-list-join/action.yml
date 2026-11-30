@@ -63,9 +63,9 @@ inputs:
     required: false
     default: ""
   regctl-ref:
-    description: "The regctl flake ref `nix run` resolves when regctl is NOT baked into the runner image. Same shape and same purpose as zot-push's doca-ref. Default is the exact-pinned nixos-24.05 channel the deleted `nix profile install` step used, so the resolved binary is unchanged -- only the install-vs-run mechanism is."
+    description: "The regctl installable nix-tool puts on PATH before the join. Default nixpkgs-2405#regctl is the nixos-24.05 rev locked in this repo's flake.lock, the same channel the deleted `nix profile install` step used, so the binary is unchanged."
     required: false
-    default: "github:NixOS/nixpkgs/nixos-24.05#regctl"
+    default: "nixpkgs-2405#regctl"
   doca-ref:
     description: "The doca (oci-push) flake ref `nix run` resolves for the index-digest readback when doca is NOT baked. Matches zot-push's input of the same name; it was already read by the shared stdlib (oci:doca-argv) but this action never exposed it, so a consumer could not pin or fork it."
     required: false
@@ -102,6 +102,10 @@ runs:
     # they are not baked into the runner image. Baking them is what finally
     # removes this step.
     - uses: DeterminateSystems/nix-installer-action@ef8a148080ab6020fd15196c2084a2eea5ff2d25 # v22
+    - name: Install regctl
+      uses: pleme-io/actions/nix-tool@main
+      with:
+        installable: ${{ inputs.regctl-ref }}
 
     # ── skopeo REMOVED 2026-07-31 (fleet-wide doca conversion) ───────────────
     # This step was the last `nix profile install` of skopeo in this repo, and

@@ -6,16 +6,6 @@
 
 (define dur (env-get "DURATION" "30s"))
 
-;; Nix-installed, not apt -- exact-pinned to
-;; nixos-24.05, not an ambient apt repo whose signing key/package version
-;; can change under us. The "Install Nix" step in action.yml already wired
-;; nix onto PATH.
-(exec-check
-  "nix"
-  "profile"
-  "install"
-  "github:NixOS/nixpkgs/nixos-24.05#k6")
-
 (define r
   (exec-capture "k6"
     "run"

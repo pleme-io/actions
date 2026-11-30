@@ -48,7 +48,7 @@ runs:
       # full rationale.
       uses: pleme-io/actions/nix-tool@main
       with:
-        installable: github:NixOS/nixpkgs/nixos-24.05#cargo-edit
+        installable: nixpkgs-2405#cargo-edit
 
     - name: Configure cargo credentials
       shell: bash

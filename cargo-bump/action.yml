@@ -66,7 +66,7 @@ runs:
       # version number here is no longer the right lever).
       uses: pleme-io/actions/nix-tool@main
       with:
-        installable: github:NixOS/nixpkgs/nixos-24.05#cargo-edit
+        installable: nixpkgs-2405#cargo-edit
 
     # Concatenate the shared _tlisp-stdlib helpers in FRONT of the
     # action's run.tlisp so the action's body can use every

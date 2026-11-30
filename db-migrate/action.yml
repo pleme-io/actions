@@ -18,6 +18,11 @@ runs:
   using: composite
   steps:
     - uses: DeterminateSystems/nix-installer-action@main
+    - name: Install sqlx-cli
+      if: hashFiles(format('{0}/Cargo.toml', inputs.workdir)) != ''
+      uses: pleme-io/actions/nix-tool@main
+      with:
+        installable: nixpkgs-2405#sqlx-cli
     - id: src
       shell: bash
       run: |

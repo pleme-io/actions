@@ -112,13 +112,6 @@
     "-f"
     report-path)
 
-  (log-info "==> installing gitleaks (nix profile install, nixos-24.05)")
-  (exec-check
-    "nix"
-    "profile"
-    "install"
-    "github:NixOS/nixpkgs/nixos-24.05#gitleaks")
-
   (log-info "==> gitleaks detect")
   (let*
     ((r (apply exec-capture (cons "gitleaks" args)))

@@ -55,7 +55,7 @@ runs:
       # ships its own fixed, reproducible version).
       uses: pleme-io/actions/nix-tool@main
       with:
-        installable: github:NixOS/nixpkgs/nixos-24.05#cargo-edit
+        installable: nixpkgs-2405#cargo-edit
 
     # The actual bump logic — single tatara-script invocation.
     # Reads source paths, detects skip condition, runs the bump,

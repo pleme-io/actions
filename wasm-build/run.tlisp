@@ -87,11 +87,6 @@
 
 (define use-wasm-pack? (equal? (env-get "WASM_PACK" "false") "true"))
 
-;; D5: exact-pinned channel, not a floating `nixpkgs#wasm-pack` that resolves
-;; to whatever registry the runner happens to carry. Same channel the
-;; hardened-images primary pin uses.
-(define wasm:nixpkgs-pin "github:NixOS/nixpkgs/nixos-24.05#wasm-pack")
-
 ;; ── helpers ──────────────────────────────────────────────────────────────
 
 ;; #t iff wasm-pack answers `--version`. `proc:run` is the typed boundary:
@@ -110,19 +105,9 @@
   (cond
     ((wasm:have-wasm-pack?) (log-info "wasm-pack already on PATH — skipping install"))
     (else
-      (log-info "==> installing wasm-pack (nix profile install, nixos-24.05)")
-      (exec-or-die (list "nix" "profile" "install" wasm:nixpkgs-pin))
-      (cond
-        ((wasm:have-wasm-pack?) (log-info "wasm-pack installed"))
-        (else
-          (log-error
-            (string-append
-              "`nix profile install "
-              wasm:nixpkgs-pin
-              "` exited 0 but wasm-pack is still not runnable. The profile bin "
-              "directory is probably not on PATH for this step — check that the "
-              "Nix install step ran before this one."))
-          (exit 1))))))
+      (log-error
+        "wasm-pack is not runnable. The action's nix-tool step puts it on PATH when wasm-pack is true; check that step ran before this one.")
+      (exit 1))))
 
 ;; The verbatim manifest path of the workspace member named NAME, or "".
 (define

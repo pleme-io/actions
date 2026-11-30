@@ -4,6 +4,8 @@
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs?ref=nixos-unstable";
     flake-utils.url = "github:numtide/flake-utils";
+    nixpkgs-2405.url = "github:NixOS/nixpkgs/nixos-24.05";
+    nixpkgs-2605.url = "github:NixOS/nixpkgs/nixos-26.05";
     # Tatara-script base image (universal pleme-io action layer:
     # tatara-script + git + curl + ruby + helm + skopeo + coreutils,
     # /tmp + /var/tmp pre-created, runs as root for $GITHUB_OUTPUT).
@@ -13,7 +15,7 @@
     };
   };
 
-  outputs = { self, nixpkgs, flake-utils, tatara-lisp }:
+  outputs = { self, nixpkgs, flake-utils, tatara-lisp, ... }:
     flake-utils.lib.eachSystem [ "x86_64-linux" "aarch64-linux" ] (system: let
       pkgs = import nixpkgs { inherit system; };
       baseImage = tatara-lisp.packages.${system}.image;

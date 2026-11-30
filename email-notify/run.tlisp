@@ -204,7 +204,7 @@
   (refuse!
     (string-append
       "swaks is not runnable. This action no longer installs it: the previous "
-      "`nix profile install github:NixOS/nixpkgs/nixos-24.05#swaks` was a "
+      "job-time `nix profile install` of swaks from the nixos-24.05 branch was a "
       "job-time third-party fetch (★★ HERMETIC SUPPLY CHAIN) whose 'pin' was a "
       "moving BRANCH head, reached through an unpinned "
       "DeterminateSystems/nix-installer-action@main. Provide swaks in the "

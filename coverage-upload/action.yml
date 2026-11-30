@@ -36,7 +36,7 @@ runs:
       # exact-pinned to nixos-24.05.
       uses: pleme-io/actions/nix-tool@main
       with:
-        installable: github:NixOS/nixpkgs/nixos-24.05#cargo-tarpaulin
+        installable: nixpkgs-2405#cargo-tarpaulin
 
     - name: Install Node (if package.json)
       if: hashFiles('package.json') != ''

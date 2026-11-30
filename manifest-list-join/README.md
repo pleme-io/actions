@@ -68,7 +68,7 @@ environment pins the returned `index-digest` (`sha256:…`) — never a moving t
 | `dest-user` / `dest-pass` | *(required)* | registry push credentials — Zot rejects anonymous index writes the same way it rejects anonymous blob pushes (same shape as `zot-push`) |
 | `tool` | `auto` | `auto` \| `regctl` \| `buildah` \| `podman` \| `docker` (an explicitly named tool that is not reachable is now `reason=no-tool`, not a crash) |
 | `ca-cert-url` / `ca-cert-path` / `ca-cert-token` | committed cluster cert | the pinned PEM trusted by BOTH the regctl join and the doca digest readback |
-| `regctl-ref` | `github:NixOS/nixpkgs/nixos-24.05#regctl` | flake ref `nix run` resolves when regctl is not baked |
+| `regctl-ref` | `nixpkgs-2405#regctl` | flake ref `nix run` resolves when regctl is not baked |
 | `doca-ref` | `github:pleme-io/substrate#oci-push` | flake ref `nix run` resolves when doca is not baked |
 
 ## Outputs
