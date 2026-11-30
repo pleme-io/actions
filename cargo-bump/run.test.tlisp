@@ -52,3 +52,35 @@
               " must be above "
               max-v))))
       cases)))
+
+(deftest "unstaged-manifests: the caixa-regex release shape is refused"
+  (assert
+    (equal?
+      (unstaged-manifests "regex-automata/Cargo.toml\nregex-syntax/Cargo.toml\nregex-test/Cargo.toml\n")
+      (list "regex-automata/Cargo.toml" "regex-syntax/Cargo.toml" "regex-test/Cargo.toml"))
+    "member manifests rewritten by cargo set-version and left unstaged are named")
+  (assert
+    (equal? (unstaged-manifests "Cargo.lock\nREADME.md\n") (list))
+    "only manifests count")
+  (assert (null? (unstaged-manifests "")) "a fully staged tree passes"))
+
+(deftest "stage-written-manifests: a workspace bump commits every member it rewrote"
+  (let* ((root (string-append (env-get "TMPDIR" "/tmp") "/cargo-bump-stage-test"))
+         (sh (fn (args) (exec-capture "sh" "-c" (string-append "cd " root " && " args)))))
+    (exec-capture "rm" "-rf" root)
+    (exec-capture "mkdir" "-p" (string-append root "/member"))
+    (write-file (string-append root "/Cargo.toml") "[package]\nname = \"r\"\nversion = \"1.0.0\"\n[dependencies]\nm = { path = \"member\", version = \"0.1.0\" }\n")
+    (write-file (string-append root "/member/Cargo.toml") "[package]\nname = \"m\"\nversion = \"0.1.0\"\n")
+    (sh "git init -q && git add -A && git -c user.name=t -c user.email=t@t commit -qm init")
+    (write-file (string-append root "/Cargo.toml") "[package]\nname = \"r\"\nversion = \"1.0.1\"\n[dependencies]\nm = { path = \"member\", version = \"0.1.1\" }\n")
+    (write-file (string-append root "/member/Cargo.toml") "[package]\nname = \"m\"\nversion = \"0.1.1\"\n")
+    (sh "git add Cargo.toml")
+    (assert
+      (equal? (unstaged-manifests (stdout-of (sh "git diff --name-only"))) (list "member/Cargo.toml"))
+      "old shape: staging only the root leaves the member pin ahead of the committed member")
+    (env-set "GIT_DIR" (string-append root "/.git"))
+    (env-set "GIT_WORK_TREE" root)
+    (assert (null? (stage-written-manifests)) "new shape: every rewritten manifest is staged")
+    (env-set "GIT_DIR" "")
+    (env-set "GIT_WORK_TREE" "")
+    (exec-capture "rm" "-rf" root)))

@@ -123,8 +123,27 @@
   (append-output "bumped=false")
   (append-output "new-version="))
 
+(define (unstaged-manifests diff-names)
+  (filter (fn (p) (string-suffix? p "Cargo.toml")) (string-split diff-names "\n")))
+
+(define (stage-written-manifests)
+  (exec-capture "git" "add" "-u" "--" ":/*Cargo.toml")
+  (unstaged-manifests (stdout-of (exec-capture "git" "diff" "--name-only"))))
+
 (define (post-bump-checks old-v)
   (exec-capture "cargo" "update")
+  (let ((left (stage-written-manifests)))
+    (cond
+      ((not (null? left))
+        (emit-failure
+          (string-append
+            "cargo set-version rewrote manifests that could not be staged: "
+            (string-join " " left))
+          old-v)
+        1)
+      (else (post-bump-gates old-v)))))
+
+(define (post-bump-gates old-v)
   ;; D2 gate (stdlib ensure-gen-lock-fresh): delta-only repos must leave
   ;; with Cargo.gen.lock sha-tied to the rewritten Cargo.lock, else every
   ;; consumer flake eval dies on the lockfile-delta STALE throw. FATAL
