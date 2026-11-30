@@ -1,0 +1,29 @@
+(define lock-file "Bluefile.lock")
+
+(define (pin-ref pin)
+  (string-append (alist-get pin "url") "/" (alist-get pin "rev")))
+
+(define (realise name pin)
+  (let* ((ref (pin-ref pin))
+         (r (exec-capture "nix" "--extra-experimental-features" "nix-command flakes" "flake" "prefetch" ref)))
+    (cond
+      ((= (status-of r) 0) (log-info (string-append "source " name ": " ref)) #t)
+      (else
+        (log-error (string-append "source " name ": nix flake prefetch " ref " failed"))
+        (log-info (stderr-of r))
+        #f))))
+
+(define (sources-of lock)
+  (let ((s (alist-get lock "sources")))
+    (if (list? s) s (list))))
+
+(cond
+  ((not (path-exists? lock-file))
+    (log-info "no Bluefile.lock here; no sources to realise")
+    (exit 0))
+  (else
+    (let* ((pins (sources-of (json-parse (read-file lock-file))))
+           (ok (map (lambda (e) (realise (car e) (car (cdr e)))) pins)))
+      (cond
+        ((null? (filter (lambda (x) (not x)) ok)) (exit 0))
+        (else (exit 1))))))

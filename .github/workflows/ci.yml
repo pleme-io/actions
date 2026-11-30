@@ -278,6 +278,28 @@ jobs:
         run: |
           [ "$CHANGED" = "false" ] || { echo "expected changed=false got $CHANGED"; exit 1; }
 
+  smoke-blue-test-sources:
+    name: Smoke — blue-test realises each Bluefile.lock source pin
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./nix-setup
+      - id: realised
+        uses: ./tatara-script
+        with:
+          script-file: blue-test/sources.tlisp
+          working-directory: blue-test/fixtures/realised
+      - id: refused
+        continue-on-error: true
+        uses: ./tatara-script
+        with:
+          script-file: blue-test/sources.tlisp
+          working-directory: blue-test/fixtures/refused
+      - if: steps.refused.outcome != 'failure'
+        run: |
+          echo "a pin nix cannot fetch must fail the step"
+          exit 1
+
   smoke-nix-setup-nextest:
     name: Smoke — nix-setup nextest on PATH, not in the runner profile
     runs-on: ubuntu-latest

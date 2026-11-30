@@ -46,6 +46,13 @@ runs:
       with:
         blue: ${{ inputs.blue }}
         github-token: ${{ inputs.github-token }}
+    - name: Realise the Bluefile.lock source pins
+      uses: pleme-io/actions/tatara-script@main
+      with:
+        script-file: ${{ github.action_path }}/sources.tlisp
+        working-directory: ${{ inputs.working-directory }}
+      env:
+        NIX_CONFIG: "${{ env.NIX_CONFIG }}\n${{ inputs.github-token != '' && format('extra-access-tokens = github.com={0}', inputs.github-token) || '' }}"
     - id: run
       shell: bash
       working-directory: ${{ inputs.working-directory }}
