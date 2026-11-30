@@ -1,0 +1,46 @@
+name: 'pleme-io · semver-check'
+description: >-
+  Refuse a Rust release whose public API change needs a bigger bump than the
+  one asked for. Runs cargo-semver-checks against the newest version on the
+  registry: a field added to an exhaustively constructible struct under a
+  patch bump fails here, before the release, instead of at every consumer.
+branding: { icon: 'shield', color: 'orange' }
+
+inputs:
+  release-type:
+    description: "patch | minor | major: the bump about to be released"
+    required: true
+  args:
+    description: "Arguments to cargo semver-checks check-release besides --release-type"
+    required: false
+    default: "--workspace"
+  working-directory:
+    description: "Directory holding the Cargo.toml to check"
+    required: false
+    default: "."
+  toolchain:
+    description: "Rust toolchain the rustdoc builds use"
+    required: false
+    default: "stable"
+  installable:
+    description: "Flake installable that provides cargo-semver-checks"
+    required: false
+    default: "github:NixOS/nixpkgs/e713fda5ec9fad59317d86214b1ee646a11896ea#cargo-semver-checks"
+
+runs:
+  using: composite
+  steps:
+    - uses: pleme-io/actions/rust-toolchain@main
+      with:
+        toolchain: ${{ inputs.toolchain }}
+    - uses: pleme-io/actions/nix-tool@main
+      with:
+        installable: ${{ inputs.installable }}
+    - shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        RELEASE_TYPE: ${{ inputs.release-type }}
+        ARGS: ${{ inputs.args }}
+      run: |
+        read -ra extra <<< "$ARGS"
+        cargo semver-checks check-release --release-type "$RELEASE_TYPE" "${extra[@]}"

@@ -278,6 +278,33 @@ jobs:
         run: |
           [ "$CHANGED" = "false" ] || { echo "expected changed=false got $CHANGED"; exit 1; }
 
+  smoke-semver-check:
+    name: Smoke — semver-check refuses lava-core 0.2.3 as a patch of 0.2.2
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: pleme-io/lava-core
+          ref: v0.2.3
+          path: fixture-lava-core
+      - id: patch
+        continue-on-error: true
+        uses: ./semver-check
+        with:
+          release-type: patch
+          args: --baseline-version 0.2.2
+          working-directory: fixture-lava-core
+      - if: steps.patch.outcome != 'failure'
+        run: |
+          echo "a field added to an exhaustively constructible struct must fail a patch"
+          exit 1
+      - uses: ./semver-check
+        with:
+          release-type: major
+          args: --baseline-version 0.2.2
+          working-directory: fixture-lava-core
+
   smoke-blue-test-sources:
     name: Smoke — blue-test realises each Bluefile.lock source pin
     runs-on: ubuntu-latest
