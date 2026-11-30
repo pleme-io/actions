@@ -623,9 +623,6 @@ outputs:
   min-headroom:
     description: "Forwarded (key: min-headroom) — exec-arg-budget-lint — the tightest surviving exec-arg margin in bytes, i.e. the size of the stdlib commit that breaks the fleet next"
     value: ${{ steps.exec.outputs.min-headroom }}
-  missing-count:
-    description: "Forwarded from the script's GITHUB_OUTPUT (key: missing-count)"
-    value: ${{ steps.exec.outputs.missing-count }}
   mode:
     description: "Forwarded from the script's GITHUB_OUTPUT (key: mode)"
     value: ${{ steps.exec.outputs.mode }}
