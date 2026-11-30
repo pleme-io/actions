@@ -164,9 +164,38 @@
     ((equal? policy "fail") 1)
     (else 0)))
 
+(define registry-source-line "source = \"registry+https://github.com/rust-lang/crates.io-index\"")
+
+(define (git-source-line? line) (string-prefix? line "source = \"git+"))
+
+(define (git-sourced-count lock-text)
+  (length (filter git-source-line? (string-split lock-text "\n"))))
+
+(define (registry-view lock-text)
+  (string-join "\n"
+    (map (lambda (line) (if (git-source-line? line) registry-source-line line))
+         (string-split lock-text "\n"))))
+
+(define (upstream-view-path)
+  (path-join (env-get "RUNNER_TEMP" "/tmp") "security-audit-upstream-view.lock"))
+
+(define (cargo-audit-doc)
+  (let ((doc (audit-json "cargo-audit" (list "cargo" "audit" "--json"))))
+    (cond
+      ((not (path-exists? "Cargo.lock")) doc)
+      ((= (git-sourced-count (read-file "Cargo.lock")) 0) doc)
+      (else
+        (log-info
+          (string-append "==> cargo audit over the upstream view: "
+                         (string-format "{}" (git-sourced-count (read-file "Cargo.lock")))
+                         " git-sourced packages audited by name and version"))
+        (write-file (upstream-view-path) (registry-view (read-file "Cargo.lock")))
+        (audit-json "cargo-audit"
+          (list "cargo" "audit" "--json" "--file" (upstream-view-path)))))))
+
 (define (run-cargo-audit)
   (log-info "==> cargo audit")
-  (let* ((doc (audit-json "cargo-audit" (list "cargo" "audit" "--json")))
+  (let* ((doc (cargo-audit-doc))
          (v (alist-get doc "vulnerabilities" '())))
     (set! unmaintained (unmaintained-of doc))
     (cond

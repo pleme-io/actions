@@ -24,3 +24,27 @@
 
 (deftest "fail mode passes a tree with nothing unmaintained"
   (assert (= (unmaintained-exit (unmaintained-of clean) "fail") 0) "clean passes"))
+
+(define git-lock
+  (string-join "\n"
+    (list
+      "[[package]]"
+      "name = \"ruzstd\""
+      "version = \"0.8.3\""
+      "source = \"git+https://github.com/pleme-io/zstd-rs?rev=d4ba316#d4ba316\""
+      ""
+      "[[package]]"
+      "name = \"memchr\""
+      "version = \"2.7.4\""
+      "source = \"registry+https://github.com/rust-lang/crates.io-index\""
+      "checksum = \"78ca\"")))
+
+(deftest "a git-sourced package is counted"
+  (assert (= (git-sourced-count git-lock) 1) "one git source")
+  (assert (= (git-sourced-count "[[package]]\nname = \"a\"\n") 0) "no source line"))
+
+(deftest "the upstream view names a git package as its crates.io release"
+  (let ((view (registry-view git-lock)))
+    (assert (= (git-sourced-count view) 0) "no git source survives")
+    (assert (string-contains? view "name = \"ruzstd\"\nversion = \"0.8.3\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"") "ruzstd 0.8.3 now reads as the registry crate")
+    (assert (string-contains? view "checksum = \"78ca\"") "registry entries are untouched")))

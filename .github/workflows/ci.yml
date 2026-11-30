@@ -278,6 +278,26 @@ jobs:
         run: |
           [ "$CHANGED" = "false" ] || { echo "expected changed=false got $CHANGED"; exit 1; }
 
+  smoke-security-audit-git-source:
+    name: Smoke — security-audit refuses a known-vulnerable git-sourced crate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: actions
+      - run: cp -R actions/security-audit/fixtures/git-vulnerable/. .
+      - id: audit
+        continue-on-error: true
+        uses: ./actions/security-audit
+        with:
+          fail-on-severity: high
+      - env:
+          OUTCOME: ${{ steps.audit.outcome }}
+          SCANNED: ${{ steps.audit.outputs.outcome }}
+          COUNT: ${{ steps.audit.outputs.vuln-count }}
+        run: |
+          [ "$OUTCOME" = failure ] && [ "$SCANNED" = scanned ] && [ "$COUNT" -ge 1 ] || { echo "git ruzstd 0.8.3 must be scanned and refused: outcome=$OUTCOME scanned=$SCANNED count=$COUNT"; exit 1; }
+
   smoke-semver-check:
     name: Smoke — semver-check refuses lava-core 0.2.3 as a patch of 0.2.2
     runs-on: ubuntu-latest
