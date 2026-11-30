@@ -5,11 +5,11 @@
 # its status at BOTH composite boundaries. Regenerate with:
 #     MODE=write <stdlib + output-contract-sync/run.tlisp>
 #
-# actions                388
-# routing tatara-script  357
+# actions                391
+# routing tatara-script  358
 # distinct keys written  368
 # dynamic key expansions 8
-# inner union (generated)376
+# inner union (generated)377
 #
 # The count of keys CURRENTLY declared, and any declared with no
 # discoverable writer, are deliberately absent: both are properties of
@@ -89,6 +89,7 @@ cargo-run-bin	tatara-script	run.tlisp	2	2
 cartorio-attest	tatara-script	run.tlisp	12	12
 cdk-deploy	tatara-script	run.tlisp	1	1
 cdktf-deploy	tatara-script	run.tlisp	1	1
+changed-charts	tatara-script	run.tlisp	2	2
 changelog-fragments-merge	tatara-script	run.tlisp	1	1
 changelog-generate	tatara-script	run.tlisp	2	2
 changesets	tatara-script	run.tlisp	1	1
@@ -153,6 +154,7 @@ fastlane-deploy	tatara-script	run.tlisp	1	1
 fastly-cache-purge	tatara-script	run.tlisp	1	1
 ferrite-check	tatara-script	run.tlisp	11	11
 ffmpeg-transcode	tatara-script	run.tlisp	1	1
+flake-check-plan	own-runner	-	0	1
 flake-input-preseed	tatara-script	run.tlisp	4	4
 fleet-delivery	own-runner	-	0	4
 flutter-build	tatara-script	run.tlisp	1	1
@@ -194,7 +196,8 @@ helm-chart-render	own-runner	-	0	2
 helm-ct-list-changed	tatara-script	run.tlisp	2	2
 helm-deploy	tatara-script	run.tlisp	2	2
 helm-mirror	own-runner	-	0	0
-helm-oci-publish	own-runner	-	0	0
+helm-oci-publish	tatara-script	run.tlisp	0	1
+helm-oci-publish-image	own-runner	-	0	0
 helm-publish	tatara-script	run.tlisp	1	1
 helm-release-cleanup	tatara-script	run.tlisp	2	2
 helm-render-determinism	tatara-script	run.tlisp	2	2
@@ -230,7 +233,7 @@ kubectl-apply	tatara-script	run.tlisp	1	1
 kustomize-render	tatara-script	run.tlisp	1	1
 legacy-cache-guard	tatara-script	run.tlisp	1	1
 license-finder	tatara-script	run.tlisp	1	1
-license-header-check	tatara-script	run.tlisp	2	2
+license-header-check	own-runner	-	0	3
 lighthouse-ci	tatara-script	run.tlisp	1	1
 linear-issue-create	tatara-script	run.tlisp	1	1
 linear-issue-update	tatara-script	run.tlisp	1	1
@@ -373,7 +376,7 @@ syft-attest	tatara-script	run.tlisp	1	1
 tailscale-auth	tatara-script	run.tlisp	1	1
 tameshi-attest	tatara-script	run.tlisp	6	6
 tanka-apply	tatara-script	run.tlisp	1	1
-tatara-script	own-runner	-	0	376
+tatara-script	own-runner	-	0	377
 teams-notify	tatara-script	run.tlisp	1	1
 telegram-notify	tatara-script	run.tlisp	1	1
 temporal-trigger	tatara-script	run.tlisp	1	1
@@ -551,6 +554,8 @@ cartorio-attest	slsa-path	static	declared	forwarded
 cartorio-attest	slsa-predicate-type	static	declared	forwarded
 cdk-deploy	deployed	static	declared	forwarded
 cdktf-deploy	deployed	static	declared	forwarded
+changed-charts	matrix	static	declared	forwarded
+changed-charts	names	static	declared	forwarded
 changelog-fragments-merge	merged-count	static	declared	forwarded
 changelog-generate	changelog	static	declared	forwarded
 changelog-generate	commit-count	static	declared	forwarded
@@ -749,8 +754,6 @@ kubectl-apply	applied-count	static	declared	forwarded
 kustomize-render	output-path	static	declared	forwarded
 legacy-cache-guard	allowed	static	declared	forwarded
 license-finder	violations	static	declared	forwarded
-license-header-check	files-scanned	static	declared	forwarded
-license-header-check	missing-count	static	declared	forwarded
 lighthouse-ci	passed	static	declared	forwarded
 linear-issue-create	issue-id	static	declared	forwarded
 linear-issue-update	updated	static	declared	forwarded
@@ -1082,5 +1085,3 @@ zot-push	ref-amd64	dynamic:ref-	declared	forwarded
 zot-push	ref-arm64	dynamic:ref-	declared	forwarded
 zot-push	ref-x86_64	dynamic:ref-	declared	forwarded
 zot-push	tag	static	declared	forwarded
-changed-charts	tatara-script	run.tlisp	1	1
-changed-charts	matrix	static	declared	forwarded

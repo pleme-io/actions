@@ -34,7 +34,6 @@ kafka-publish/run.tlisp
 ko-build/run.tlisp
 kubectl-apply/run.tlisp
 license-finder/run.tlisp
-license-header-check/run.tlisp
 lighthouse-ci/run.tlisp
 matrix-notify/run.tlisp
 mutation-test/run.tlisp

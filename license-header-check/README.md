@@ -1,9 +1,9 @@
 # pleme-io · license-header-check
 
-> Verify every source file has a typed SPDX-License-Identifier header. Universal — works on any source tree; configurable extensions + license set.
+> Verify every source file has a typed SPDX-License-Identifier header. Universal — works on any source tree; configurable extensions + license set. Files a caixa manifest pins as upstream (package repository outside pleme-io) are skipped.
 
 **Category**: `security` — 🔒 Security — vuln scans / SBOM / signing / secrets
-**Backend**: tatara-lisp
+**Backend**: blue
 **Auto-published**: pinnable via `@v0.13.x` tags or floating `@v1` / `@main`
 
 ## 30-second quickstart
@@ -22,7 +22,9 @@ steps:
 
 | Name | Required | Default | Description |
 |---|---|---|---|
+| `blue` | no | `github:pleme-io/blue` | The blue flake blue-setup installs when blue is not on PATH. |
 | `exclude-paths` | no | `target node_modules .git vendor dist build` | Space-separated path-prefix excludes |
+| `github-token` | no | `` | Passed to blue-setup for private flakes. |
 | `extensions` | no | `rs ts js py rb sh` | Space-separated file extensions to check |
 | `license` | no | `MIT` | Required SPDX license expression (e.g. MIT, Apache-2.0, MIT OR Apache-2.0) |
 
@@ -30,8 +32,9 @@ steps:
 
 | Name | Description |
 |---|---|
-| `files-scanned` |  |
-| `missing-count` |  |
+| `files-scanned` | Files scanned, upstream-pinned files not counted. |
+| `missing-count` | Scanned files without the header. |
+| `upstream-skipped` | Files a caixa manifest pins as upstream, not scanned. |
 
 ## Configuration via `.pleme-io-release.toml`
 
@@ -42,9 +45,9 @@ See the [full config schema](https://github.com/pleme-io/substrate/blob/main/lib
 
 ## Architecture
 
-Composite GitHub Action. Logic lives in [`run.tlisp`](./run.tlisp);
-[`action.yml`](./action.yml) orchestrates install steps + one
-`tatara-script` invocation.
+Composite GitHub Action. Logic lives in [`run.b`](./run.b) (blue, tested with
+`blue test`); [`action.yml`](./action.yml) runs `blue-setup` when blue is off
+PATH, then `blue run run.b`.
 
 Per the ★★ NO-SHELL prime directive
 ([pleme-io-pattern-core skill](https://github.com/pleme-io/blackmatter-pleme/blob/main/skills/pleme-io-pattern-core/SKILL.md)):

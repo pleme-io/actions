@@ -1,5 +1,5 @@
 name: 'pleme-io · license-header-check'
-description: 'Verify every source file has a typed SPDX-License-Identifier header. Universal — works on any source tree; configurable extensions + license set.'
+description: 'Verify every source file has a typed SPDX-License-Identifier header. Universal — works on any source tree; configurable extensions + license set. Files a caixa manifest pins as upstream (package repository outside pleme-io) are skipped.'
 branding:
   icon: 'check'
   color: 'green'
@@ -17,35 +17,41 @@ inputs:
     description: "Space-separated path-prefix excludes"
     required: false
     default: "target node_modules .git vendor dist build"
+  blue:
+    description: "The blue flake blue-setup installs when blue is not on PATH."
+    required: false
+    default: "github:pleme-io/blue"
+  github-token:
+    description: "Passed to blue-setup for private flakes."
+    required: false
+    default: ""
 
 outputs:
   missing-count:
+    description: "Scanned files without the header."
     value: ${{ steps.check.outputs.missing-count }}
   files-scanned:
+    description: "Files scanned, upstream-pinned files not counted."
     value: ${{ steps.check.outputs.files-scanned }}
+  upstream-skipped:
+    description: "Files a caixa manifest pins as upstream, not scanned."
+    value: ${{ steps.check.outputs.upstream-skipped }}
 
 runs:
   using: composite
   steps:
-    - name: Load stdlib + run.tlisp
-      id: src
+    - id: has
       shell: bash
-      run: |
-        set -euo pipefail
-        out="${RUNNER_TEMP}/license-header-check.tlisp"
-        {
-          # stdlib read in-checkout, at the SAME ref as the tlisp below -- never fetched.
-          cat "${{ github.action_path }}/../_tlisp-stdlib/stdlib.tlisp"
-          echo
-          cat ${{ github.action_path }}/run.tlisp
-        } > "$out"
-        echo "script-file=$out" >> "$GITHUB_OUTPUT"
-
-    - id: check
-      uses: pleme-io/actions/tatara-script@main
+      run: if command -v blue >/dev/null; then echo "found=true" >> "$GITHUB_OUTPUT"; fi
+    - if: steps.has.outputs.found != 'true'
+      uses: pleme-io/actions/blue-setup@main
       with:
-        script-file: ${{ steps.src.outputs.script-file }}
+        blue: ${{ inputs.blue }}
+        github-token: ${{ inputs.github-token }}
+    - id: check
+      shell: bash
       env:
-        LICENSE: ${{ inputs.license }}
-        EXTENSIONS: ${{ inputs.extensions }}
-        EXCLUDE_PATHS: ${{ inputs.exclude-paths }}
+        INPUT_LICENSE: ${{ inputs.license }}
+        INPUT_EXTENSIONS: ${{ inputs.extensions }}
+        INPUT_EXCLUDE_PATHS: ${{ inputs.exclude-paths }}
+      run: blue run "${{ github.action_path }}/run.b"

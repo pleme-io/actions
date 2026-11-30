@@ -494,6 +494,7 @@ jobs:
           grep -Fq 'test tests::second ... FAILED' <<< "$NAMES"
       - run: blue test nix-flake-check/run.b
       - run: blue test flake-check-plan/run.b
+      - run: blue test license-header-check/run.b
       - run: blue test blue-service-release/run.b
       - id: only
         uses: ./nix-flake-check
