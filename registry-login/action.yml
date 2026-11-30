@@ -80,3 +80,4 @@ runs:
         BOT_PAT: ${{ inputs.bot-pat }}
         GHCR_TOKEN: ${{ inputs.ghcr-token }}
         GITHUB_TOKEN: ${{ inputs.github-token }}
+        NIX_CONFIG: "${{ env.NIX_CONFIG }}\nextra-access-tokens = github.com=${{ inputs.github-token != '' && inputs.github-token || github.token }}"
