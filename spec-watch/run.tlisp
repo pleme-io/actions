@@ -29,6 +29,14 @@
 
 (define new-sha (sha256 body))
 
+(define spec-file (string-trim (env-get "SPEC_FILE" "")))
+
+(cond
+  ((not (equal? spec-file ""))
+    (mkdir-p (path-dirname spec-file))
+    (write-file spec-file body)
+    (log-info (string-append "spec written to " spec-file))))
+
 ;; ── Read the cached sha256, trimming whitespace ────────────────────
 (define cached-sha (if (path-exists? cache-file) (string-trim (read-file cache-file)) ""))
 

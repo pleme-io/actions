@@ -12,6 +12,10 @@ inputs:
     description: "Path (relative to repo root) where the last-seen sha256 is stored"
     required: false
     default: .ci/openapi-sha
+  spec-file:
+    description: "Path (relative to repo root) to write the fetched spec to, for a later step that generates from it. Empty writes nothing."
+    required: false
+    default: ""
 
 outputs:
   changed:
@@ -66,3 +70,4 @@ runs:
       env:
         UPSTREAM_URL: ${{ inputs.upstream-url }}
         CACHE_FILE: ${{ inputs.cache-file }}
+        SPEC_FILE: ${{ inputs.spec-file }}

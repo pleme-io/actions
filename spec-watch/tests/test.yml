@@ -19,6 +19,7 @@ jobs:
         with:
           upstream-url: https://raw.githubusercontent.com/OAI/OpenAPI-Specification/main/README.md
           cache-file: /tmp/spec-watch-cache
+          spec-file: /tmp/spec-watch-out/spec.md
 
       - name: Assert first run changed=true and new-sha non-empty
         env:
@@ -28,6 +29,7 @@ jobs:
           set -euo pipefail
           [ "$CHANGED" = "true" ] || { echo "expected changed=true got $CHANGED"; exit 1; }
           [ -n "$NEW_SHA" ] || { echo "expected non-empty new-sha"; exit 1; }
+          [ "$(sha256sum /tmp/spec-watch-out/spec.md | cut -d' ' -f1)" = "$NEW_SHA" ] || { echo "expected spec-file to hold the fetched spec"; exit 1; }
           echo "$NEW_SHA" > /tmp/spec-watch-cache
 
       - name: Second run (cache primed) — should report changed=false
