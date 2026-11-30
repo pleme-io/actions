@@ -33,6 +33,7 @@ runs:
     - uses: pleme-io/actions/rust-toolchain@main
       with:
         toolchain: ${{ inputs.toolchain }}
+    - uses: pleme-io/actions/nix-setup@main
     - uses: pleme-io/actions/nix-tool@main
       with:
         installable: ${{ inputs.installable }}

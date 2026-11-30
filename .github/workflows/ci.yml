@@ -335,12 +335,14 @@ jobs:
         uses: ./tatara-script
         with:
           script-file: blue-test/sources.tlisp
+          stdlib: "true"
           working-directory: blue-test/fixtures/realised
       - id: refused
         continue-on-error: true
         uses: ./tatara-script
         with:
           script-file: blue-test/sources.tlisp
+          stdlib: "true"
           working-directory: blue-test/fixtures/refused
       - if: steps.refused.outcome != 'failure'
         run: |

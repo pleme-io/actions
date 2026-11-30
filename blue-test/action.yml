@@ -50,6 +50,7 @@ runs:
       uses: pleme-io/actions/tatara-script@main
       with:
         script-file: ${{ github.action_path }}/sources.tlisp
+        stdlib: "true"
         working-directory: ${{ inputs.working-directory }}
       env:
         NIX_CONFIG: "${{ env.NIX_CONFIG }}\n${{ inputs.github-token != '' && format('extra-access-tokens = github.com={0}', inputs.github-token) || '' }}"
