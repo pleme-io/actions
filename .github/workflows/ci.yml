@@ -577,3 +577,36 @@ jobs:
       - name: only builds what it names and stays green
         shell: bash
         run: '[ "${{ steps.only.outputs.failed }}" = 0 ]'
+
+  tatara-script-timeout:
+    name: tatara-script stops a script that runs past timeout-minutes
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - id: bounded
+        uses: ./tatara-script
+        continue-on-error: true
+        with:
+          timeout-minutes: "1"
+          script: |
+            (exec-capture "sleep" "400")
+            (exit 0)
+      - name: The script past its bound failed the step
+        if: steps.bounded.outcome != 'failure'
+        shell: bash
+        run: |
+          echo "::error::tatara-script ran a 400 s script to completion under timeout-minutes=1"
+          exit 1
+      - id: unbounded
+        uses: ./tatara-script
+        continue-on-error: true
+        with:
+          timeout-minutes: "0"
+          script: (exit 0)
+      - name: timeout-minutes 0 is refused
+        if: steps.unbounded.outcome != 'failure'
+        shell: bash
+        run: |
+          echo "::error::tatara-script accepted timeout-minutes=0"
+          exit 1

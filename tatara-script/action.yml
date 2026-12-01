@@ -63,6 +63,14 @@ inputs:
     description: "When 'true', the fleet tlisp stdlib (_tlisp-stdlib/stdlib.tlisp, e.g. proc:must) is prepended to the script, so a repo-local .tlisp can use it without its own concatenation step. Default 'false' keeps every existing caller unchanged."
     required: false
     default: "false"
+  timeout-minutes:
+    description: >-
+      Upper bound, in whole minutes, on the script's run. A script that runs
+      past it is stopped and the step fails with a timed-out error. A positive
+      integer only; there is no unbounded value. The default bounds every
+      caller; a caller with a tighter budget passes a smaller value.
+    required: false
+    default: "180"
   working-directory:
     description: >-
       Directory to run the script from. Defaults to "." — the repo root —
@@ -1495,6 +1503,7 @@ runs:
         TATARA_SCRIPT_FILE: ${{ inputs.script-file }}
         TATARA_SCRIPT_ARGS: ${{ inputs.args }}
         TATARA_SCRIPT_STDLIB: ${{ inputs.stdlib }}
+        TATARA_SCRIPT_TIMEOUT_MINUTES: ${{ inputs.timeout-minutes }}
       run: |
         set -uo pipefail
         : > "$RUNNER_TEMP/tatara-script-started"
@@ -1524,8 +1533,18 @@ runs:
           TMP="$WITH_STDLIB"
         fi
         # shellcheck disable=SC2086 — splitting on whitespace is intentional
+        case "${TATARA_SCRIPT_TIMEOUT_MINUTES:-}" in
+          ''|*[!0-9]*|0*) echo "::error title=tatara-script timeout-minutes::timeout-minutes must be a positive integer, got '${TATARA_SCRIPT_TIMEOUT_MINUTES:-}'" >&2; exit 1;;
+        esac
         rc=0
-        tatara-script "$TMP" $TATARA_SCRIPT_ARGS || rc=$?
+        if command -v timeout >/dev/null 2>&1; then
+          timeout --kill-after=60 "${TATARA_SCRIPT_TIMEOUT_MINUTES}m" tatara-script "$TMP" $TATARA_SCRIPT_ARGS || rc=$?
+        else
+          perl -e 'alarm shift @ARGV; exec @ARGV or die "exec: $!"' "$((TATARA_SCRIPT_TIMEOUT_MINUTES * 60))" tatara-script "$TMP" $TATARA_SCRIPT_ARGS || rc=$?
+        fi
+        if [ "$rc" = 124 ] || [ "$rc" = 142 ]; then
+          echo "::error title=tatara-script timed out::the script ran past timeout-minutes=${TATARA_SCRIPT_TIMEOUT_MINUTES} and was stopped" >&2
+        fi
         # Output contract gate. GITHUB_OUTPUT is per-step, so this MUST run in
         # this step — a later one cannot read what the script wrote. `exec` is
         # gone for the same reason: it would replace the shell and nothing after
