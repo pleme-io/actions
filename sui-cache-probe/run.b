@@ -134,15 +134,17 @@ def needs_probe?(url, cache)
 end
 
 @doc """
-probe: [up?, detail] for the origin, held to `bound` seconds in all: curl's
-connect bound is half of it and its whole-request bound all of it, so an
-origin that accepts the connection and never answers is down when the bound
-runs out, not when the job does.
+probe: [up?, detail] for the origin. An http one is held to `bound` seconds in
+all: curl's connect bound is half of it and its whole-request bound all of it,
+so an origin that accepts the connection and never answers is down when the
+bound runs out, not when the job does. An ssh-ng one goes through `ssh` and is
+up only when its store answers the worker handshake.
 
-    probe("http://127.0.0.1:1", 2, "")[0] #=> false
+    probe("http://127.0.0.1:1", 2, "", "ssh")[0] #=> false
+    probe("ssh-ng://root@127.0.0.1", 2, "curl", "") #=> [false, "ssh could not be started: "]
 """
-def probe(url, bound, curl)
-  probe_substituter(substituter(url), bound / 2.0, curl)
+def probe(url, bound, curl, ssh)
+  probe_substituter(substituter(url), bound / 2.0, curl, ssh)
 end
 
 @doc """
@@ -243,7 +245,7 @@ def main()
     urls[0]
   end
   chosen = if needs_probe?(head, cache[0])
-    first_up(urls, (u) -> probe(u, bound, "curl"))
+    first_up(urls, (u) -> probe(u, bound, "curl", "ssh"))
   else
     [head, nil]
   end
@@ -268,7 +270,7 @@ test "an origin that accepts and never answers is down within the probe bound"
   l = tcp_listen("127.0.0.1:0")
   url = "http://127.0.0.1:#{tcp_port(l)}"
   t0 = now_ms
-  v = verdict(url, :auto, :auto, probe(url, 2, "curl"))
+  v = verdict(url, :auto, :auto, probe(url, 2, "curl", "ssh"))
   assert v[:state] == :down
   assert v[:pull] == false
   assert v[:push] == false
@@ -283,7 +285,7 @@ test "an origin with nothing listening is down, and the push stays off"
     "http://127.0.0.1:#{port}",
     :auto,
     :auto,
-    probe("http://127.0.0.1:#{port}", 2, "curl")
+    probe("http://127.0.0.1:#{port}", 2, "curl", "ssh")
   )
   assert v[:state] == :down
   assert v[:push] == false
@@ -321,11 +323,23 @@ test "with every origin down the first is named, with each refusal"
   m = tcp_listen("127.0.0.1:0")
   b = "http://127.0.0.1:#{tcp_port(m)}"
   tcp_close(m)
-  r = first_up([a, b], (u) -> probe(u, 2, "curl"))
+  r = first_up([a, b], (u) -> probe(u, 2, "curl", "ssh"))
   assert r[0] == a
   assert r[1][0] == false
   assert contains?(r[1][1], "#{a}: ") and contains?(r[1][1], "#{b}: ")
   assert verdict(r[0], :auto, :auto, r[1])[:state] == :down
+end
+
+test "an ssh-ng origin is asked over ssh, never through curl"
+  v = verdict(
+    "ssh-ng://root@127.0.0.1",
+    :auto,
+    :auto,
+    probe("ssh-ng://root@127.0.0.1", 2, "/nonexistent/curl", "/nonexistent/ssh")
+  )
+  assert v[:state] == :down
+  assert v[:reason] ==
+    "ssh-ng://root@127.0.0.1 did not answer: ssh could not be started: /nonexistent/ssh"
 end
 
 test "cache auto asks the origin; cache on and cache off never do"
