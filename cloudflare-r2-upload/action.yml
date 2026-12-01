@@ -22,8 +22,10 @@ outputs:
 runs:
   using: composite
   steps:
-    - uses: actions/setup-node@v4
-      with: { node-version: "20" }
+    - uses: pleme-io/actions/nix-setup@main
+    - uses: pleme-io/actions/nix-tool@main
+      with:
+        installable: nixpkgs#wrangler
     - id: r2
       shell: bash
       env:
@@ -33,9 +35,9 @@ runs:
         if [ "${{ inputs.recursive }}" = "true" ]; then
           find "${{ inputs.source }}" -type f | while read f; do
             rel=$(echo "$f" | sed "s|^${{ inputs.source }}/||")
-            npx wrangler@latest r2 object put "${{ inputs.bucket }}/${{ inputs.key }}/$rel" --file="$f"
+            wrangler r2 object put "${{ inputs.bucket }}/${{ inputs.key }}/$rel" --file="$f"
           done
         else
-          npx wrangler@latest r2 object put "${{ inputs.bucket }}/${{ inputs.key }}" --file="${{ inputs.source }}"
+          wrangler r2 object put "${{ inputs.bucket }}/${{ inputs.key }}" --file="${{ inputs.source }}"
         fi
         echo "uploaded=true" >> "$GITHUB_OUTPUT"
