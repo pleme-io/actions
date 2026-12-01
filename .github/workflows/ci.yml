@@ -385,6 +385,10 @@ jobs:
         with:
           github-token: ${{ github.token }}
       - run: blue test sui-cache-probe/run.b
+      - name: tatara-script on PATH before the one-minute bounds
+        uses: ./tatara-script
+        with:
+          script: '(print-line "tatara-script ready")'
       - name: An origin that accepts connections and never answers
         run: python3 -c "import socket,time; s=socket.socket(); s.bind(('127.0.0.1',5999)); s.listen(64); time.sleep(1800)" &
       - id: probe
