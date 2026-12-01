@@ -1,0 +1,40 @@
+(define mixed-chart
+  "apiVersion: v2\nname: app\nversion: 1.0.0\ndependencies:\n  - name: pleme-lib\n    version: \">=0.27.0\"\n    repository: \"file://../pleme-lib\"\n  - name: cert-manager\n    version: \"v1.17.1\"\n    repository: \"https://charts.jetstack.io\"\n")
+
+(define fixture-graph
+  (list
+    (list "charts/app" "charts/pleme-microservice" "charts/pleme-lib")
+    (list "charts/pleme-microservice" "charts/pleme-lib")
+    (list "charts/pleme-lib")
+    (list "charts/loop-a" "charts/loop-b")
+    (list "charts/loop-b" "charts/loop-a")))
+
+(define (fixture-deps-of d)
+  (define (find rows)
+    (cond ((null? rows) (list)) ((equal? (car (car rows)) d) (cdr (car rows))) (else (find (cdr rows)))))
+  (find fixture-graph))
+
+(define (index-of x xs)
+  (define (go rest i) (cond ((null? rest) -1) ((equal? (car rest) x) i) (else (go (cdr rest) (+ i 1)))))
+  (go xs 0))
+
+(deftest "only file:// dependencies are materialised locally, resolved against the chart dir"
+  (let ((dirs (local-dependency-dirs "./charts/app" mixed-chart)))
+    (assert (= (length dirs) 1) "the https dependency is left to helm")
+    (assert (equal? (car dirs) "charts/pleme-lib") "../ is resolved")))
+
+(deftest "a chart with no dependencies declares none"
+  (assert (null? (declared-dependencies "apiVersion: v2\nname: lib\nversion: 0.1.0\n")) "empty"))
+
+(deftest "a nested local dependency is materialised before the chart that vendors it"
+  (let ((order (dependency-order "./charts/app" fixture-deps-of)))
+    (assert (= (length order) 3) "each chart once")
+    (assert (< (index-of "charts/pleme-lib" order) (index-of "charts/pleme-microservice" order)) "lib before microservice")
+    (assert (< (index-of "charts/pleme-microservice" order) (index-of "charts/app" order)) "microservice before app")
+    (assert (equal? (last order) "charts/app") "the published chart last")))
+
+(deftest "a dependency cycle terminates"
+  (assert (= (length (dependency-order "charts/loop-a" fixture-deps-of)) 2) "both charts, once each"))
+
+(deftest "the publish path resolves dependencies by range, never by a committed lock"
+  (assert (not (string-contains? (read-file "helm-oci-publish/run.tlisp") "dependency build")) "no helm dependency build"))

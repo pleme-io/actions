@@ -39,16 +39,64 @@
   (filter (lambda (n) (not (equal? n "")))
           (map string-trim (string-split (env-get "CHARTS" "") "\n"))))
 
-(when (or (equal? chart-path "") (equal? registry ""))
-  (log-error "helm-oci-publish: missing INPUT_CHART_PATH or INPUT_REGISTRY")
-  (exit 1))
-
 (define (forge-available?) (exec-ok? "nix" "run" ".#forge" "--" "--help"))
 
 (define (file-exists? p) (erro:ok? (proc:run (list "test" "-f" p))))
 
 (define (helm-sh arg-string)
   (exec-check "nix" "shell" "nixpkgs#kubernetes-helm" "--command" "sh" "-c" arg-string))
+
+(define (reverse-list xs)
+  (define (go rest acc) (if (null? rest) acc (go (cdr rest) (cons (car rest) acc))))
+  (go xs (list)))
+
+(define (in-list? x xs)
+  (cond ((null? xs) #f) ((equal? x (car xs)) #t) (else (in-list? x (cdr xs)))))
+
+(define (normalize-path p)
+  (define (step segs acc)
+    (cond
+      ((null? segs) acc)
+      ((or (equal? (car segs) "") (equal? (car segs) ".")) (step (cdr segs) acc))
+      ((and (equal? (car segs) "..") (not (null? acc)) (not (equal? (car acc) "..")))
+        (step (cdr segs) (cdr acc)))
+      (else (step (cdr segs) (cons (car segs) acc)))))
+  (define body (string-join "/" (reverse-list (step (string-split p "/") (list)))))
+  (if (string-starts-with? p "/") (string-append "/" body) body))
+
+(define (declared-dependencies chart-yaml-text)
+  (alist-get (yaml-parse chart-yaml-text) "dependencies" (list)))
+
+(define (local-dependency-dirs chart-dir chart-yaml-text)
+  (map (lambda (r) (normalize-path (string-append chart-dir "/" (string-replace r "file://" ""))))
+       (filter (lambda (r) (string-starts-with? r "file://"))
+               (map (lambda (d) (alist-get d "repository" ""))
+                    (declared-dependencies chart-yaml-text)))))
+
+(define (dependency-order chart-dir local-deps-of)
+  (define (visit d stack)
+    (if (in-list? d stack)
+      (list)
+      (append (flatten (map (lambda (c) (visit c (cons d stack))) (local-deps-of d)))
+              (list d))))
+  (distinct (visit (normalize-path chart-dir) (list))))
+
+(define (chart-yaml-of dir)
+  (let ((f (string-append dir "/Chart.yaml")))
+    (if (file-exists? f) (read-file f) "")))
+
+(define (materialize-dependencies path)
+  (define (update-each dirs)
+    (cond
+      ((null? dirs) 0)
+      (else
+        (define rc (helm-sh (string-append "helm dependency update " (car dirs))))
+        (if (= rc 0)
+          (update-each (cdr dirs))
+          (begin (log-error (string-append "helm dependency update failed for " (car dirs))) rc)))))
+  (update-each
+    (filter (lambda (d) (not (null? (declared-dependencies (chart-yaml-of d)))))
+            (dependency-order path (lambda (d) (local-dependency-dirs d (chart-yaml-of d)))))))
 
 (define (publish-one path)
   ;; lint, package into a per-chart dist dir (a shared dist/ would let one
@@ -78,16 +126,9 @@
     (else
       (begin
         (log-info "forge not in flake; using helm CLI")
-        ;; Chart deps must be materialized under charts/ before lint: a
-        ;; committed Chart.lock plus vendored tgz is NOT enough — helm lint
-        ;; answers "missing these dependencies" until dependency build
-        ;; unpacks them (measured 2026-11-21, run 44863548977).
-        (define dep-rc
-          (if (file-exists? (string-append path "/Chart.lock"))
-            (helm-sh (string-append "helm dependency build " path))
-            0))
+        (define dep-rc (materialize-dependencies path))
         (if (not (= dep-rc 0))
-          (begin (log-error (string-append "helm dependency build failed for " path)) dep-rc)
+          dep-rc
           (begin
             (define lint-rc
               (exec-check "nix" "shell" "nixpkgs#kubernetes-helm"
@@ -117,12 +158,19 @@
       (define one-rc (publish-one (car remaining)))
       (publish-all (cdr remaining) (if (= rc 0) one-rc rc)))))
 
-(define status
-  (cond
-    ((> (length charts-list) 0)
-      (publish-all (map (lambda (n) (string-append chart-path "/" n)) charts-list) 0))
-    (else (publish-one chart-path))))
+(define (main)
+  (when (or (equal? chart-path "") (equal? registry ""))
+    (log-error "helm-oci-publish: missing INPUT_CHART_PATH or INPUT_REGISTRY")
+    (exit 1))
+  (define status
+    (cond
+      ((> (length charts-list) 0)
+        (publish-all (map (lambda (n) (string-append chart-path "/" n)) charts-list) 0))
+      (else (publish-one chart-path))))
+  (when (not (= status 0))
+    (log-error (string-append "helm publish failed (status " (string-format "{}" status) ")"))
+    (exit status)))
 
-(when (not (= status 0))
-  (log-error (string-append "helm publish failed (status " (string-format "{}" status) ")"))
-  (exit status))
+(if (equal? (env-get "TLISP_TEST" "") "")
+  (main)
+  (log-info "helm-oci-publish: main skipped under TLISP_TEST"))
