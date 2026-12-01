@@ -5,8 +5,8 @@
 # its status at BOTH composite boundaries. Regenerate with:
 #     MODE=write <stdlib + output-contract-sync/run.tlisp>
 #
-# actions                392
-# routing tatara-script  359
+# actions                393
+# routing tatara-script  360
 # distinct keys written  369
 # dynamic key expansions 8
 # inner union (generated)377
@@ -104,7 +104,7 @@ cloudflare-d1-query	tatara-script	run.tlisp	1	1
 cloudflare-do-list	tatara-script	run.tlisp	1	1
 cloudflare-kv-get	tatara-script	run.tlisp	1	1
 cloudflare-kv-put	tatara-script	run.tlisp	1	1
-cloudflare-pages-deploy	own-runner	-	0	1
+cloudflare-pages-deploy	tatara-script	run.tlisp	1	1
 cloudflare-queue-publish	tatara-script	run.tlisp	1	1
 cloudflare-r2-upload	own-runner	-	0	1
 cloudflare-worker-deploy	tatara-script	run.tlisp	1	1
@@ -342,6 +342,7 @@ seed-pointer	tatara-script	run.tlisp	1	1
 selenium-grid-test	tatara-script	run.tlisp	1	1
 semantic-release	tatara-script	run.tlisp	1	1
 semgrep-scan	tatara-script	run.tlisp	1	1
+semver-check	own-runner	-	0	0
 sentry-release	tatara-script	run.tlisp	1	1
 ses-email-send	tatara-script	run.tlisp	1	1
 shopify-theme-deploy	tatara-script	run.tlisp	1	1
@@ -571,6 +572,7 @@ cloudflare-d1-query	rows-affected	static	declared	forwarded
 cloudflare-do-list	count	static	declared	forwarded
 cloudflare-kv-get	value	static	declared	forwarded
 cloudflare-kv-put	put	static	declared	forwarded
+cloudflare-pages-deploy	url	static	declared	forwarded
 cloudflare-queue-publish	published	static	declared	forwarded
 cloudflare-worker-deploy	url	static	declared	forwarded
 codacy-coverage-upload	uploaded	static	declared	forwarded
