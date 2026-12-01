@@ -135,6 +135,7 @@ jobs:
       - uses: ./runtime-install-lint
         with:
           fail-on-violation: "true"
+          fail-on-stale: "true"
 
   banned-tools:
     name: Enforce banned external tools (skopeo -> doca)

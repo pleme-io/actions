@@ -46,6 +46,7 @@
 (define paths (env-get "PATHS" "*/action.yml */*.tlisp"))
 
 (define fail-on (env-get "FAIL_ON_VIOLATION" "true"))
+(define fail-on-stale (env-get "FAIL_ON_STALE" "false"))
 
 (define baseline-path (env-get "BASELINE_PATH" "runtime-install-lint/baseline.txt"))
 
@@ -189,9 +190,30 @@
 ;; tatara-script's `let` has no named-let form -- a top-level `define` is
 ;; the portable recursive-loop idiom used elsewhere in this repo (see
 ;; action-shell-lint/run.tlisp's own report-violations).
+(define offending-lines (filter (lambda (l) (not (equal? l ""))) (string-split combined "\n")))
+
+(define stale-baseline
+  (filter
+    (lambda (l) (and (string-prefix? l "./") (not (list-contains? offending-lines l))))
+    baseline-lines))
+
+(define (report-stale! entries)
+  (cond
+    ((null? entries) 0)
+    (else
+      (log-error
+        (string-append
+          "  STALE baseline entry: "
+          (car entries)
+          " no longer installs a tool at runtime -- remove it from the baseline so the lint guards it again"))
+      (+ 1 (report-stale! (cdr entries))))))
+
 (define (report-violations lines new-n baseline-n)
   (cond
     ((null? lines)
+      (let ((stale-n (report-stale! stale-baseline)))
+        (append-output (string-append "stale=" (string-format "{}" stale-n)))
+        (cond ((and (equal? fail-on-stale "true") (> stale-n 0)) (exit 1)) (else #t)))
       (append-output (string-append "violations=" (string-format "{}" new-n)))
       (append-output (string-append "baselined=" (string-format "{}" baseline-n)))
       (append-output (string-append "files-scanned=" files))
@@ -221,6 +243,9 @@
 (cond
   ((equal? combined "")
     (log-info (string-append "0 runtime-install violations across " files " scanned files"))
+    (let ((stale-n (report-stale! stale-baseline)))
+      (append-output (string-append "stale=" (string-format "{}" stale-n)))
+      (cond ((and (equal? fail-on-stale "true") (> stale-n 0)) (exit 1)) (else #t)))
     (append-output "violations=0")
     (append-output "baselined=0")
     (append-output (string-append "files-scanned=" files))

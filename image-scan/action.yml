@@ -4,29 +4,6 @@ branding:
   icon: 'eye'
   color: 'red'
 
-# ── "Install Trivy" IS GONE (2026-08-08) ────────────────────────────────
-#
-# The 79-line `run: |` body action-shell-lint's baseline named as "the
-# remaining work, not a formality" is now install.tlisp. Six defects came
-# out of that conversion, each named and closed at the line that closes it —
-# read install.tlisp's header.
-#
-# What is left of bash here is the loader (exempt, and now ONE loop instead
-# of two copied blocks) plus the two-line artifact-name sanitizer below,
-# whose own two defects — a live script-injection site and a trailing dash
-# on every artifact ever uploaded — are closed in place.
-#
-# ★ ONE THING THIS MOVE DID NOT FIX, and it must not read as fixed:
-# runtime-install-lint tracks `./image-scan/action.yml` for fetching a tool
-# at job time (★★ HERMETIC SUPPLY CHAIN). The fetch still happens — it just
-# lives in install.tlisp now. That lint scans only `action.yml` and
-# `run.tlisp`, so its entry for this action needs re-pointing, and its
-# argv-blind patterns need extending: in shell the URL and the `curl` sit on
-# one line and match; in tlisp they are separate expressions and match
-# nothing. The deshellify campaign therefore erases that lint's subject set
-# wherever it lands. Baselines are not this action's to edit — flagged here
-# so the owner of runtime-install-lint/baseline.txt can act on it.
-#
 # ★ NO `actions/checkout` HERE, deliberately. The repo's usual loader shape
 # opens with one; this action must not. A checkout inside a composite step
 # resets the CALLER's workspace, which is where `local-archive` (a locally
@@ -176,24 +153,15 @@ runs:
         clean=$(printf '%s' "${IMAGE_REF:-unknown-image}" | tr -c 'a-zA-Z0-9._-' '-')
         printf 'name=%s\n' "$clean" >> "$GITHUB_OUTPUT"
 
-    - name: Install Trivy (pinned script + pinned version, then verified)
-      # PINNED TWICE, deliberately: the installer SCRIPT (tag + sha256) and
-      # the scanner VERSION it installs. That dual pin is the only reason a
-      # scan verdict from this action is reproducible at all — "0 CVE"
-      # asserted by a trivy nobody can name is not a verdict.
-      #
-      # install.tlisp adds the assertion the shell body never made: that the
-      # trivy the scan step will actually resolve IS the pinned one.
-      # install.sh resolves the tag over the network and installs whatever
-      # that yields, so "we passed v0.72.0" and "v0.72.0 is on PATH" were two
-      # different facts and only the first was established. Read its header.
-      #
-      # COMMENT PLACEMENT IS LOAD-BEARING: this block sits INSIDE the step,
-      # after `- name:`. action-shell-lint counts a `run: |` body until the
-      # next `    - ` line, so a comment written BETWEEN two steps at
-      # 4-space indent is charged to the PREVIOUS step's body — written
-      # above the step, these 11 lines pushed the 2-line sanitizer to a
-      # reported 13 of a 15 threshold. Measured, not theorised.
+    - name: Install Nix for the pinned Trivy
+      uses: pleme-io/actions/nix-setup@main
+
+    - name: Install Trivy from the locked nixpkgs-2605
+      uses: pleme-io/actions/nix-tool@main
+      with:
+        installable: nixpkgs-2605#trivy
+
+    - name: Verify the pinned Trivy is the one on PATH
       uses: pleme-io/actions/tatara-script@main
       with:
         script-file: ${{ steps.src.outputs.install-path }}

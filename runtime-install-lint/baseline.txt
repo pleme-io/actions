@@ -54,16 +54,10 @@
 # Ordered by what it costs us to be wrong, worst first: the top four ARE the
 # supply-chain toolchain. An unpinned scanner or attestor makes a verdict we
 # cannot reproduce -- "0 CVE" asserted by a binary we cannot name.
-./image-scan/action.yml
 ./install-syft/action.yml
-./sbom-generate/action.yml
 ./slsa-attest/run.tlisp
 ./cyclonedx-merge/run.tlisp
 ./argocd-sync/run.tlisp
-./aldrava-dispatch/action.yml
-./aldrava-lint/action.yml
-./aldrava-resolve/action.yml
-./api-spec-diff/run.tlisp
 ./nats-publish/run.tlisp
 ./onepassword-fetch/action.yml
 ./defaction-render/action.yml

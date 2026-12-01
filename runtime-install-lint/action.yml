@@ -13,12 +13,19 @@ inputs:
     description: "Fail the job on a NEW (not-yet-baselined) violation. Existing debt in baseline.txt is always reported, never silently accepted, but only fails the build once removed from the baseline without being fixed."
     required: false
     default: "true"
+  fail-on-stale:
+    description: "Fail the job when a baseline entry names a file that no longer installs a tool at runtime. A stale entry guards nothing, so the fixed file could regress unseen. Stale entries are always reported; off by default so a consuming repo opts in."
+    required: false
+    default: "false"
   baseline-path:
     description: "Path (relative to the checked-out repo root) of the tracked-debt baseline file. Defaults to this action's own convention; a CONSUMING repo (e.g. one invoking the lint over its own .github/workflows) sets it to its own baseline, e.g. .github/workflows/runtime-install-baseline.txt."
     required: false
     default: "runtime-install-lint/baseline.txt"
 
 outputs:
+  stale:
+    description: "Count of baseline entries that name a file which no longer installs a tool at runtime."
+    value: ${{ steps.scan.outputs.stale }}
   violations:
     description: "Count of NEW (non-baselined) violations found."
     value: ${{ steps.scan.outputs.violations }}
@@ -54,4 +61,5 @@ runs:
       env:
         PATHS: ${{ inputs.paths }}
         FAIL_ON_VIOLATION: ${{ inputs.fail-on-violation }}
+        FAIL_ON_STALE: ${{ inputs.fail-on-stale }}
         BASELINE_PATH: ${{ inputs.baseline-path }}
