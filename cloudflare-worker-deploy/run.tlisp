@@ -99,43 +99,7 @@
 ;; space, an uppercase letter or an ANSI escape ends the run exactly as
 ;; the character class does.
 
-(define cfw:host-chars "abcdefghijklmnopqrstuvwxyz0123456789.-")
-
-(define (cfw:host-char? c) (string-contains? cfw:host-chars c))
-
-;; The leading run of [a-z0-9.-] in CHARS. Accumulated reversed so the
-;; walk stays linear.
-(define (cfw:take-host chars acc)
-  (cond
-    ((null? chars) (reverse acc))
-    ((cfw:host-char? (car chars)) (cfw:take-host (cdr chars) (cons (car chars) acc)))
-    (else (reverse acc))))
-
-(define (cfw:host-of piece) (string-join "" (cfw:take-host (string-chars piece) '())))
-
-;; The `+` in `[a-z0-9.-]+\.workers\.dev` demands at least one host
-;; character BEFORE the literal suffix, so a bare `https://.workers.dev`
-;; is not a match. Length is how that quantifier is spelled here.
-(define (cfw:workers-dev? host)
-  (and
-    (> (string-length host) (string-length ".workers.dev"))
-    (string-suffix? host ".workers.dev")))
-
-(define (cfw:first-url pieces)
-  (cond
-    ((null? pieces) "")
-    (else
-      (let ((host (cfw:host-of (car pieces))))
-        (cond
-          ((cfw:workers-dev? host) (string-append "https://" host))
-          (else (cfw:first-url (cdr pieces))))))))
-
-;; Splitting on the scheme yields one piece per candidate, in log order;
-;; the head of the split is the text BEFORE the first occurrence and is
-;; dropped. A log with no `https://` yields '(), i.e. an honest "".
-;; D3 closed here: "first match" is a list walk, not a `head -1` that can
-;; SIGPIPE the producer.
-(define (cfw:extract-url log-text) (cfw:first-url (cdr (string-split log-text "https://"))))
+(define (cfw:extract-url log-text) (cf:extract-url log-text ".workers.dev"))
 
 ;; ── the deploy ────────────────────────────────────────────────────
 

@@ -1,0 +1,26 @@
+(define (cfp:deploy-argv directory project branch)
+  (append
+    (list "wrangler" "pages" "deploy" directory (string-append "--project-name=" project))
+    (if (equal? branch "") '() (list (string-append "--branch=" branch)))))
+
+(define (main)
+  (let ((result (proc:run (cfp:deploy-argv (string-trim (env-get "DIRECTORY" "")) (string-trim (env-get "PROJECT_NAME" "")) (string-trim (env-get "BRANCH" ""))))))
+    (cond
+      ((erro:err? result)
+        (log-error (string-append "wrangler could not be started: " (erro:message (erro:value result))))
+        1)
+      (else
+        (let ((deploy (erro:value result)))
+          (print-line (stdout-of deploy))
+          (cond ((not (equal? (string-trim (stderr-of deploy)) "")) (eprint-line (stderr-of deploy))))
+          (cond
+            ((not (= (status-of deploy) 0))
+              (log-error (string-append "wrangler pages deploy failed (exit " (string-format "{}" (status-of deploy)) ")"))
+              (status-of deploy))
+            (else
+              (emit-output "url" (cf:extract-url (stdout-of deploy) ".pages.dev"))
+              0)))))))
+
+(cond
+  ((equal? (env-get "TLISP_TEST" "") "1") (log-info "TLISP_TEST=1 — cloudflare-pages-deploy helpers loaded; main skipped"))
+  (else (exit (main))))

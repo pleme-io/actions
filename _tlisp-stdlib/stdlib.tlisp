@@ -2584,3 +2584,24 @@
       (exec-capture "chmod" "600" file)
       (write-file file key)
       file)))
+
+(define cf:host-chars "abcdefghijklmnopqrstuvwxyz0123456789.-")
+
+(define (cf:take-host chars acc)
+  (cond
+    ((null? chars) (reverse acc))
+    ((string-contains? cf:host-chars (car chars)) (cf:take-host (cdr chars) (cons (car chars) acc)))
+    (else (reverse acc))))
+
+(define (cf:host-of piece) (string-join "" (cf:take-host (string-chars piece) '())))
+
+(define (cf:first-url pieces suffix)
+  (cond
+    ((null? pieces) "")
+    (else
+      (let ((host (cf:host-of (car pieces))))
+        (if (and (> (string-length host) (string-length suffix)) (string-suffix? host suffix))
+          (string-append "https://" host)
+          (cf:first-url (cdr pieces) suffix))))))
+
+(define (cf:extract-url log-text suffix) (cf:first-url (cdr (string-split log-text "https://")) suffix))

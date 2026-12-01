@@ -906,3 +906,9 @@
   (assert (null? (runtime:primitives "v9.9.9")) "an uncommitted pin has no list"))
 
 (define (name-member-rt? x xs) (if (null? xs) #f (if (equal? (car xs) x) #t (name-member-rt? x (cdr xs)))))
+
+(deftest "cf:extract-url takes the first host under the suffix, dotted subdomains included"
+  (assert (equal? (cf:extract-url "Deployment complete! Take a peek over at https://c1230ec1.varanda.pages.dev\n" ".pages.dev") "https://c1230ec1.varanda.pages.dev") "a pages preview host has two labels")
+  (assert (equal? (cf:extract-url "see https://example.com then https://w.acct.workers.dev/x" ".workers.dev") "https://w.acct.workers.dev") "skips a host outside the suffix")
+  (assert (equal? (cf:extract-url "no url here" ".pages.dev") "") "absent")
+  (assert (equal? (cf:extract-url "https://.pages.dev" ".pages.dev") "") "a bare suffix is not a host"))

@@ -1,0 +1,6 @@
+(deftest "the deploy argv carries the directory and project, and a branch only when given"
+  (assert (equal? (cfp:deploy-argv "dist" "varanda" "main") (list "wrangler" "pages" "deploy" "dist" "--project-name=varanda" "--branch=main")) "with branch")
+  (assert (equal? (cfp:deploy-argv "dist" "varanda" "") (list "wrangler" "pages" "deploy" "dist" "--project-name=varanda")) "without branch"))
+
+(deftest "a preview deployment's two-label pages.dev host is the url"
+  (assert (equal? (cf:extract-url "Deployment complete! Take a peek over at https://c1230ec1.varanda.pages.dev\n" ".pages.dev") "https://c1230ec1.varanda.pages.dev") "preview host"))

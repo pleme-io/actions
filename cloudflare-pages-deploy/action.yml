@@ -25,15 +25,24 @@ runs:
     - uses: pleme-io/actions/nix-tool@main
       with:
         installable: nixpkgs#wrangler
-    - id: cf
+    - id: src
       shell: bash
+      run: |
+        set -euo pipefail
+        out="${RUNNER_TEMP}/cloudflare-pages-deploy.tlisp"
+        {
+          cat "${{ github.action_path }}/../_tlisp-stdlib/stdlib.tlisp"
+          echo
+          cat ${{ github.action_path }}/run.tlisp
+        } > "$out"
+        echo "script-file=$out" >> "$GITHUB_OUTPUT"
+    - id: cf
+      uses: pleme-io/actions/tatara-script@main
+      with:
+        script-file: ${{ steps.src.outputs.script-file }}
       env:
         CLOUDFLARE_API_TOKEN: ${{ env.CLOUDFLARE_API_TOKEN }}
         CLOUDFLARE_ACCOUNT_ID: ${{ env.CLOUDFLARE_ACCOUNT_ID }}
-      run: |
-        wrangler pages deploy ${{ inputs.directory }} \
-          --project-name=${{ inputs.project-name }} \
-          ${{ inputs.branch && format('--branch={0}', inputs.branch) || '' }} \
-          | tee /tmp/wrangler.log
-        url=$(grep -Eo 'https://[a-z0-9-]+\.pages\.dev' /tmp/wrangler.log | head -1)
-        echo "url=$url" >> "$GITHUB_OUTPUT"
+        DIRECTORY: ${{ inputs.directory }}
+        PROJECT_NAME: ${{ inputs.project-name }}
+        BRANCH: ${{ inputs.branch }}
