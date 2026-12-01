@@ -67,3 +67,36 @@
 ./nats-publish/run.tlisp
 ./onepassword-fetch/action.yml
 ./defaction-render/action.yml
+
+# 2026-12-01: DeterminateSystems/nix-installer-action used directly instead of pleme-io/actions/nix-setup,
+# so the job's nix.conf lacks sandbox = relaxed and refuses a __noChroot cargo-build-spec-ifd
+# (ansible-akeyless auto-bump on 22677f0). Move each to nix-setup.
+./ansible-collection-build/action.yml
+./ansible-collection-publish/action.yml
+./caixa-render-pr/action.yml
+./caixa-render/action.yml
+./cargo-bump/action.yml
+./cargo-publish-each-member/action.yml
+./codeowners-validate/action.yml
+./coverage-upload/action.yml
+./db-migrate/action.yml
+./dependency-update/action.yml
+./doca/action.yml
+./email-notify/run.tlisp
+./ghcr-publish/action.yml
+./helm-bump/action.yml
+./helm-publish/action.yml
+./iac-forge/action.yml
+./k6-load-test/action.yml
+./lighthouse-ci/action.yml
+./manifest-list-join/action.yml
+./mutation-test/action.yml
+./nix-attic-push/action.yml
+./nix-cachix-push/action.yml
+./nix-image/action.yml
+./rust-workspace-bump/action.yml
+./secrets-scan/action.yml
+./security-audit/action.yml
+./spec-watch/action.yml
+./wasm-build/action.yml
+./zot-pull-scan/action.yml

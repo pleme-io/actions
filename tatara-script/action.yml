@@ -1472,7 +1472,7 @@ runs:
     # `nix profile install github:NixOS/nixpkgs/nixos-24.05#yq-go`).
     - name: Install Nix (tatara-script fallback)
       if: steps.install.outputs.fallback-needed == 'true'
-      uses: DeterminateSystems/nix-installer-action@main
+      uses: pleme-io/actions/nix-setup@main
 
     - name: Install tatara-script via nix (fallback)
       if: steps.install.outputs.fallback-needed == 'true'
