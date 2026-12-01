@@ -26,3 +26,14 @@
 (deftest "extract-gem-version: non-version lines extract to empty"
   (assert (equal? (extract-gem-version "module PangeaConsul") "") "no VERSION= marker yields empty")
   (assert (equal? (extract-gem-version "") "") "empty line yields empty"))
+
+(deftest "bump:observe reads the release floor before the bump app tags"
+  (define tags (list "0.2.20"))
+  (define manifest "0.2.20")
+  (define (fake-bump) (set! manifest "0.2.21") (set! tags (list "0.2.21" "0.2.20")) 0)
+  (let ((o (bump:observe (lambda () manifest) (lambda () (semver:max tags)) fake-bump)))
+    (assert (= (car o) 0) "status")
+    (assert (equal? (car (cdr o)) "0.2.20") "before")
+    (assert (equal? (car (cdr (cdr o))) "0.2.21") "after")
+    (assert (equal? (car (cdr (cdr (cdr o)))) "0.2.20") "floor is the pre-bump release, not the tag the app just wrote")
+    (assert (semver:release-monotone? (car (cdr (cdr o))) (car (cdr (cdr (cdr o))))) "0.2.21 over 0.2.20 is monotone")))

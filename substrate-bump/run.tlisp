@@ -155,8 +155,14 @@
 ;;
 ;; The ansible leg is the remaining half of the migration: forge has no ansible
 ;; bump yet. pending-forge-bump names it in the header.
-(define (release-monotone-or-die! label after)
-  (let ((max-released (git:max-released-version "v")))
+(define (bump:observe read-version read-floor run-bump)
+  (let ((before (read-version)))
+    (let ((floor (read-floor)))
+      (let ((status (run-bump)))
+        (list status before (read-version) floor)))))
+
+(define (release-monotone-or-die! label after max-released)
+  (let ()
     (cond
       ((semver:release-monotone? after max-released) #t)
       (else
@@ -195,14 +201,15 @@
     (cond
       ;; Ansible collection path
       ((ansible?)
-        (define before (ansible-version))
-        (define status (ansible-bump))
+        (define observed (bump:observe ansible-version (lambda () (git:max-released-version "v")) ansible-bump))
+        (define status (car observed))
+        (define before (car (cdr observed)))
         (cond
           ((= status 0)
-            (let ((after (ansible-version)))
+            (let ((after (car (cdr (cdr observed)))))
               (cond
                 ((and (not (equal? after "")) (not (equal? after before)))
-                  (release-monotone-or-die! "nix run .#bump" after)
+                  (release-monotone-or-die! "nix run .#bump" after (car (cdr (cdr (cdr observed)))))
                   (append-output "bumped=true")
                   (append-output (string-append "new-version=" after))
                   (log-info (string-append "ansible bump: " before " -> " after)))
@@ -219,6 +226,7 @@
 
       ;; Ruby gem path
       ((not (equal? gem-name ""))
+        (define released-floor (git:max-released-version "v"))
         (define before (read-gem-version gem-name))
         (define result (gem-bump gem-name))
         (define status (status-of result))
@@ -232,7 +240,8 @@
                       "forge gem bump --seed-from-tags ("
                       gem-name
                       ")")
-                    after)
+                    after
+                    released-floor)
                   (append-output "bumped=true")
                   (append-output (string-append "new-version=" after))
                   (log-info (string-append "gem bump (" gem-name "): " before " -> " after)))
