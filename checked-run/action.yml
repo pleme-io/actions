@@ -4,8 +4,9 @@ description: >-
   twin of `checked-status` in _tlisp-stdlib. A failing `run:` already fails the
   job, so the only thing the shell around it ever added is the explanation — and
   that is what gets lost when the explanation is a pile of `echo "::error::…"`
-  lines wrapped in an `if`. Argv, never a command string. The child's exit code
-  is propagated unchanged rather than flattened to 1.
+  lines wrapped in an `if`. Argv, never a command string, run in
+  `working-directory`, so `cd DIR && tool …` needs no shell. The child's exit
+  code is propagated unchanged rather than flattened to 1.
 
 branding:
   icon: 'check-circle'
@@ -16,7 +17,7 @@ inputs:
     description: "The executable. Passed as argv[0] — a shell is refused."
     required: true
   args:
-    description: "Newline-separated arguments, so an argument containing a space needs no quoting."
+    description: "Newline-separated arguments, so an argument containing a space needs no quoting. Blank lines are dropped, so an expression that is empty when a flag is off adds no argument."
     required: false
     default: ""
   reason:
@@ -29,6 +30,18 @@ inputs:
       also block the crates.io publish."
     required: false
     default: ""
+  working-directory:
+    description: "Directory the program runs in."
+    required: false
+    default: "."
+  blue:
+    description: 'The blue flake blue-setup installs when blue is not on PATH.'
+    required: false
+    default: 'github:pleme-io/blue'
+  github-token:
+    description: 'Passed to blue-setup for private flakes.'
+    required: false
+    default: ''
 
 outputs:
   status:
@@ -38,24 +51,19 @@ outputs:
 runs:
   using: composite
   steps:
-    - id: src
+    - id: has
       shell: bash
-      run: |
-        set -euo pipefail
-        out="${RUNNER_TEMP}/checked-run.tlisp"
-        {
-          # stdlib read in-checkout, at the SAME ref as the tlisp below -- never fetched.
-          cat "${{ github.action_path }}/../_tlisp-stdlib/stdlib.tlisp"
-          echo
-          cat ${{ github.action_path }}/run.tlisp
-        } > "$out"
-        echo "script-file=$out" >> "$GITHUB_OUTPUT"
-
-    - id: run
-      uses: pleme-io/actions/tatara-script@main
+      run: if command -v blue >/dev/null; then echo "found=true" >> "$GITHUB_OUTPUT"; fi
+    - if: steps.has.outputs.found != 'true'
+      uses: pleme-io/actions/blue-setup@main
       with:
-        script-file: ${{ steps.src.outputs.script-file }}
+        blue: ${{ inputs.blue }}
+        github-token: ${{ inputs.github-token }}
+    - id: run
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
       env:
-        PROGRAM: ${{ inputs.program }}
-        ARGS: ${{ inputs.args }}
-        REASON: ${{ inputs.reason }}
+        INPUT_PROGRAM: ${{ inputs.program }}
+        INPUT_ARGS: ${{ inputs.args }}
+        INPUT_REASON: ${{ inputs.reason }}
+      run: blue run "${{ github.action_path }}/run.b"

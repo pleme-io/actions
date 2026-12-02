@@ -583,6 +583,49 @@ jobs:
         shell: bash
         run: '[ "${{ steps.only.outputs.failed }}" = 0 ]'
 
+  smoke-checked-run:
+    name: checked-run runs argv in its directory, keeps the child's code, refuses a shell
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./blue-setup
+        with:
+          github-token: ${{ github.token }}
+      - run: blue test checked-run/run.b
+      - id: green
+        uses: ./checked-run
+        with:
+          program: test
+          args: |
+            -f
+            run.b
+          working-directory: checked-run
+      - id: red
+        continue-on-error: true
+        uses: ./checked-run
+        with:
+          program: test
+          args: |
+            -f
+            run.b
+          reason: run.b is not at the repository root
+      - id: shell
+        continue-on-error: true
+        uses: ./checked-run
+        with:
+          program: bash
+          args: |
+            -c
+            true
+      - name: green passed, red kept test's code 1, the shell was refused
+        uses: ./checked-run
+        with:
+          program: test
+          args: |
+            ${{ steps.green.outputs.status }}:${{ steps.red.outcome }}:${{ steps.red.outputs.status }}:${{ steps.shell.outcome }}:${{ steps.shell.outputs.status }}
+            =
+            0:failure:1:failure:
+
   tatara-script-timeout:
     name: tatara-script stops a script that runs past timeout-minutes
     runs-on: ubuntu-latest
