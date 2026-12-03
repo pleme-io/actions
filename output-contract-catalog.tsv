@@ -5,7 +5,7 @@
 # its status at BOTH composite boundaries. Regenerate with:
 #     MODE=write <stdlib + output-contract-sync/run.tlisp>
 #
-# actions                396
+# actions                397
 # routing tatara-script  359
 # distinct keys written  369
 # dynamic key expansions 8
@@ -113,6 +113,7 @@ codacy-coverage-upload	tatara-script	run.tlisp	1	1
 codeowners-validate	tatara-script	run.tlisp	1	1
 codeql-scan	own-runner	-	0	1
 commitlint	tatara-script	run.tlisp	2	2
+composite-graph-lint	own-runner	-	0	6
 confluence-page-create	tatara-script	run.tlisp	1	1
 conftest	tatara-script	run.tlisp	1	1
 container-boot-check	tatara-script	run.tlisp	1	1

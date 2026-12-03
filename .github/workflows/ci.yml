@@ -187,6 +187,17 @@ jobs:
           mode: check
           fail-on-drift: "true"
 
+  enforce-composite-graph:
+    name: Composite action graph has no cycle and no chain past the bound
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./blue-setup
+        with:
+          github-token: ${{ github.token }}
+      - run: blue test composite-graph-lint/run.b
+      - uses: ./composite-graph-lint
+
   resolve-runner:
     uses: pleme-io/substrate/.github/workflows/runner-resolve.yml@main
 
