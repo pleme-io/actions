@@ -1,0 +1,18 @@
+(deftest "iac:tag-of-release-url — the tag the releases/latest redirect names"
+  (assert (equal? (iac:tag-of-release-url "https://github.com/pleme-io/iac-forge-cli/releases/tag/v0.2.1") "v0.2.1") "redirect to a tag")
+  (assert (equal? (iac:tag-of-release-url "https://github.com/pleme-io/iac-forge-cli/releases/tag/v0.2.1\n") "v0.2.1") "trailing newline")
+  (assert (equal? (iac:tag-of-release-url "") "") "no redirect: no tag")
+  (assert (equal? (iac:tag-of-release-url "https://github.com/pleme-io/iac-forge-cli/releases") "") "a redirect without a tag"))
+
+(define (stub-redirect) "via-redirect")
+
+(define (stub-api) "via-api")
+
+(deftest "iac:resolve-version — a pinned version is used as given"
+  (assert (equal? (iac:resolve-version "v0.2.0" "redirect" stub-redirect stub-api) "v0.2.0") "pin, redirect")
+  (assert (equal? (iac:resolve-version "v0.2.0" "api" stub-redirect stub-api) "v0.2.0") "pin, api"))
+
+(deftest "iac:resolve-version — latest reads the github.com redirect unless api is configured"
+  (assert (equal? (iac:resolve-version "latest" "redirect" stub-redirect stub-api) "via-redirect") "redirect")
+  (assert (equal? (iac:resolve-version "latest" "" stub-redirect stub-api) "via-redirect") "an unset mode is redirect")
+  (assert (equal? (iac:resolve-version "latest" "api" stub-redirect stub-api) "via-api") "api stays a configured variant"))

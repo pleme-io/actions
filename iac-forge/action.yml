@@ -28,6 +28,10 @@ inputs:
     description: "iac-forge-cli version to use (e.g. v0.2.0 or 'latest')"
     required: false
     default: latest
+  resolve:
+    description: "How 'latest' becomes a tag: redirect (default) reads github.com/pleme-io/iac-forge-cli/releases/latest, no API quota; api asks api.github.com/repos/pleme-io/iac-forge-cli/releases/latest."
+    required: false
+    default: redirect
 
 runs:
   using: composite
@@ -51,6 +55,7 @@ runs:
         script-file: ${{ steps.src.outputs.script-file }}
       env:
         INPUT_VERSION: ${{ inputs.version }}
+        INPUT_RESOLVE: ${{ inputs.resolve }}
         INPUT_BACKEND: ${{ inputs.backend }}
         INPUT_SPEC: ${{ inputs.spec }}
         INPUT_RESOURCES: ${{ inputs.resources }}

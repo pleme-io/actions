@@ -25,83 +25,107 @@
     ((equal? os-arch "Linux-ARM64") "linux-aarch64")
     ((equal? os-arch "macOS-X64") "macos-x86_64")
     ((equal? os-arch "macOS-ARM64") "macos-aarch64")
+    ((not (equal? (env-get "TLISP_TEST" "") "")) "")
     (else (log-error (string-append "Unsupported runner: " os-arch)) (exit 1))))
 
-;; ── Resolve version ────────────────────────────────────────────────
+(define release-repo "pleme-io/iac-forge-cli")
+
+(define release-api (string-append "https://api.github.com/repos/" release-repo "/releases/latest"))
+
+(define (iac:tag-of-release-url url)
+  (let ((parts (string-split (string-trim url) "/releases/tag/")))
+    (if (= (length parts) 2) (car (string-split (nth 1 parts) "/")) "")))
+
+(define (iac:latest-by-redirect)
+  (let ((r (exec-capture "curl" "-sS" "--max-time" "30" "-o" "/dev/null" "-w" "%{redirect_url}"
+             (string-append "https://github.com/" release-repo "/releases/latest"))))
+    (if (= (alist-get r "status" -1) 0) (iac:tag-of-release-url (alist-get r "stdout" "")) "")))
+
+(define (iac:latest-by-api)
+  (let ((tag (alist-get (http-get-json release-api) "tag_name")))
+    (if (null? tag) "" tag)))
+
+(define (iac:resolve-version version-input resolve by-redirect by-api)
+  (cond
+    ((not (equal? version-input "latest")) version-input)
+    ((equal? resolve "api") (by-api))
+    (else (by-redirect))))
+
 (define version-input (env-get "INPUT_VERSION" "latest"))
 
-(define release-api "https://api.github.com/repos/pleme-io/iac-forge-cli/releases/latest")
-
 (define resolved-version
-  (if (equal? version-input "latest")
-    (let* ((body (http-get-json release-api)) (tag (alist-get body "tag_name")))
-      (when (or (null? tag) (equal? tag ""))
-        (log-error "Could not resolve latest tag from pleme-io/iac-forge-cli releases")
+  (if (equal? (env-get "TLISP_TEST" "") "")
+    (let ((tag (iac:resolve-version version-input (env-get "INPUT_RESOLVE" "redirect") iac:latest-by-redirect iac:latest-by-api)))
+      (when (equal? tag "")
+        (log-error (string-append "Could not resolve latest tag from " release-repo " releases"))
         (exit 1))
       tag)
     version-input))
 
-(log-info (string-append "iac-forge version: " resolved-version))
+(define (iac:main)
+  (log-info (string-append "iac-forge version: " resolved-version))
 
-;; ── Download binary ────────────────────────────────────────────────
-;; http-get returns a UTF-8 string, which would corrupt a binary; shell
-;; out to curl for the actual byte stream. The tlisp script still owns
-;; the URL composition + flow.
-(define dl-url
-  (string-append
-    "https://github.com/pleme-io/iac-forge-cli/releases/download/"
-    resolved-version
-    "/iac-forge-"
-    suffix))
+  ;; ── Download binary ────────────────────────────────────────────────
+  ;; http-get returns a UTF-8 string, which would corrupt a binary; shell
+  ;; out to curl for the actual byte stream. The tlisp script still owns
+  ;; the URL composition + flow.
+  (define dl-url
+    (string-append
+      "https://github.com/pleme-io/iac-forge-cli/releases/download/"
+      resolved-version
+      "/iac-forge-"
+      suffix))
 
-(define binary-path "/tmp/iac-forge")
+  (define binary-path "/tmp/iac-forge")
 
-(log-info (string-append "Downloading " dl-url))
+  (log-info (string-append "Downloading " dl-url))
 
-(define dl-status (exec-check "curl" "-sSL" "-f" dl-url "-o" binary-path))
+  (define dl-status (exec-check "curl" "-sSL" "-f" dl-url "-o" binary-path))
 
-(unless (= dl-status 0)
-  (log-error (string-append "curl download failed with status " (string-format "{}" dl-status)))
-  (exit dl-status))
+  (unless (= dl-status 0)
+    (log-error (string-append "curl download failed with status " (string-format "{}" dl-status)))
+    (exit dl-status))
 
-(define chmod-status (exec-check "chmod" "+x" binary-path))
+  (define chmod-status (exec-check "chmod" "+x" binary-path))
 
-(unless (= chmod-status 0) (exit chmod-status))
+  (unless (= chmod-status 0) (exit chmod-status))
 
-;; ── Run generate ───────────────────────────────────────────────────
-(define backend (env-required "INPUT_BACKEND"))
+  ;; ── Run generate ───────────────────────────────────────────────────
+  (define backend (env-required "INPUT_BACKEND"))
 
-(define spec (env-required "INPUT_SPEC"))
+  (define spec (env-required "INPUT_SPEC"))
 
-(define resources (env-required "INPUT_RESOURCES"))
+  (define resources (env-required "INPUT_RESOURCES"))
 
-(define provider (env-required "INPUT_PROVIDER"))
+  (define provider (env-required "INPUT_PROVIDER"))
 
-(define data-sources (env-get "INPUT_DATA_SOURCES" ""))
+  (define data-sources (env-get "INPUT_DATA_SOURCES" ""))
 
-(define output (env-required "INPUT_OUTPUT"))
+  (define output (env-required "INPUT_OUTPUT"))
 
-(define base-args
-  (list
-    "generate"
-    "--backend"
-    backend
-    "--spec"
-    spec
-    "--resources"
-    resources
-    "--provider"
-    provider))
+  (define base-args
+    (list
+      "generate"
+      "--backend"
+      backend
+      "--spec"
+      spec
+      "--resources"
+      resources
+      "--provider"
+      provider))
 
-(define with-ds
-  (if (equal? data-sources "")
-    base-args
-    (append base-args (list "--data-sources" data-sources))))
+  (define with-ds
+    (if (equal? data-sources "")
+      base-args
+      (append base-args (list "--data-sources" data-sources))))
 
-(define full-args (append with-ds (list "--output" output)))
+  (define full-args (append with-ds (list "--output" output)))
 
-(log-info (string-append binary-path " " (string-join " " full-args)))
+  (log-info (string-append binary-path " " (string-join " " full-args)))
 
-(define status (apply exec-check (cons binary-path full-args)))
+  (define status (apply exec-check (cons binary-path full-args)))
 
-(exit status)
+  (exit status))
+
+(if (equal? (env-get "TLISP_TEST" "") "") (iac:main) #t)
