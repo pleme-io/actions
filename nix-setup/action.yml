@@ -96,7 +96,11 @@ inputs:
     default: ""
   token-scope:
     description: >-
-      repos (default): where a tatara-script binary is on PATH, the token
+      owner (default): one line, `access-tokens = github.com/<owner>=<token>`,
+      so every repository of the running repository's owner (direct and
+      transitive inputs alike) is fetched with the token and every other
+      owner's anonymously; no listing step and no API call to build it.
+      repos: where a tatara-script binary is on PATH, the token
       reaches only the repositories in the checkout's flake.lock and
       Cargo.lock, plus private-repos and the running repository, that an
       anonymous git ls-remote cannot read, so nix fetches every public input
@@ -105,7 +109,7 @@ inputs:
       host: the host-wide `github.com=<token>` line, every input through the
       API.
     required: false
-    default: "repos"
+    default: "owner"
   private-repos:
     description: "owner/repo words that get the token in scope repos beside those found in the lock files, for a private input the checkout's lock files do not name."
     required: false
@@ -153,7 +157,7 @@ outputs:
     value: ${{ steps.cache.outputs.use == 'true' && steps.cache.outputs.url || '' }}
   token-scope:
     description: 'Which access-tokens line nix got: repos, host with the reason scope repos fell back, or empty for the host-wide line.'
-    value: ${{ steps.scope.outputs.token-scope }}
+    value: ${{ inputs.token-scope == 'owner' && 'owner' || steps.scope.outputs.token-scope }}
   substrate-rev:
     description: 'The pleme-io/substrate HEAD commit read by git ls-remote when nextest is "true" in scope repos, which nix builds in place of a ref it would resolve through the API.'
     value: ${{ steps.scope.outputs.substrate-rev }}
@@ -204,7 +208,7 @@ runs:
 
     - name: Scope the GitHub token
       id: scope
-      if: inputs.token-scope != 'host'
+      if: inputs.token-scope == 'repos'
       continue-on-error: true
       shell: bash
       env:
@@ -221,10 +225,10 @@ runs:
     - name: Install Nix (DeterminateSystems)
       uses: DeterminateSystems/nix-installer-action@ef8a148080ab6020fd15196c2084a2eea5ff2d25 # v22
       with:
-        github-token: ${{ steps.scope.outputs.token-scope == '' && (inputs.github-token || github.token) || steps.scope.outputs.installer-token }}
+        github-token: ${{ (inputs.token-scope != 'repos' || steps.scope.outputs.token-scope == '') && (inputs.github-token || github.token) || steps.scope.outputs.installer-token }}
         extra-conf: |
           ${{ runner.os == 'Linux' && 'sandbox = relaxed' || '' }}
-          ${{ steps.scope.outputs.token-scope == '' && inputs.github-token && format('access-tokens = github.com={0}', inputs.github-token) || steps.scope.outputs.installer-access-tokens }}
+          ${{ inputs.token-scope == 'owner' && inputs.github-token && format('access-tokens = github.com/{0}={1}', github.repository_owner, inputs.github-token) || (steps.scope.outputs.token-scope == '' && inputs.github-token && format('access-tokens = github.com={0}', inputs.github-token) || steps.scope.outputs.installer-access-tokens) }}
           ${{ steps.cache.outputs.use == 'true' && format('extra-substituters = {0}', steps.cache.outputs.url) || '' }}
           ${{ steps.cache.outputs.use == 'true' && format('extra-trusted-public-keys = {0}', steps.cache.outputs.keys) || '' }}
           ${{ steps.cache.outputs.use == 'true' && 'connect-timeout = 5' || '' }}
@@ -237,7 +241,7 @@ runs:
       env:
         PLEME_NIX_CONF: |
           ${{ runner.os == 'Linux' && 'sandbox = relaxed' || '' }}
-          ${{ steps.scope.outputs.token-scope == '' && inputs.github-token && format('access-tokens = github.com={0}', inputs.github-token) || steps.scope.outputs.access-tokens }}
+          ${{ inputs.token-scope == 'owner' && inputs.github-token && format('access-tokens = github.com/{0}={1}', github.repository_owner, inputs.github-token) || (steps.scope.outputs.token-scope == '' && inputs.github-token && format('access-tokens = github.com={0}', inputs.github-token) || steps.scope.outputs.access-tokens) }}
           ${{ steps.cache.outputs.use == 'true' && format('extra-substituters = {0}', steps.cache.outputs.url) || '' }}
           ${{ steps.cache.outputs.use == 'true' && format('extra-trusted-public-keys = {0}', steps.cache.outputs.keys) || '' }}
           ${{ steps.cache.outputs.use == 'true' && 'connect-timeout = 5' || '' }}
