@@ -187,12 +187,15 @@ jobs:
           mode: check
           fail-on-drift: "true"
 
+  resolve-runner:
+    uses: pleme-io/substrate/.github/workflows/runner-resolve.yml@main
+
   regenerate-catalog:
     name: Regenerate catalog + per-action docs via pleme-doc-gen (Rust)
-    runs-on: ubuntu-latest
+    needs: resolve-runner
+    runs-on: ${{ needs.resolve-runner.outputs.runner }}
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
       # pleme-doc-gen is a PRIVATE repo, so the `cargo install --git` below
       # clones over authenticated https. Without this the job died at install
       # with "failed to authenticate when downloading repository" — which is
@@ -219,9 +222,16 @@ jobs:
         with:
           bot-pat: ${{ steps.token.outputs.pat }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
-      - name: Install pleme-doc-gen
+      - name: nix build github:pleme-io/pleme-doc-gen
+        id: docgen
         if: steps.token.outputs.token != ''
-        run: cargo install --locked --git https://github.com/pleme-io/pleme-doc-gen pleme-doc-gen
+        uses: ./nix-build
+        with:
+          flake-ref: github:pleme-io/pleme-doc-gen
+          github-token: ${{ steps.token.outputs.token }}
+      - name: Put pleme-doc-gen on PATH
+        if: steps.token.outputs.token != ''
+        run: echo "${{ steps.docgen.outputs.out-path }}/bin" >> "$GITHUB_PATH"
       # NOTE: this job CANNOT FAIL and therefore enforces nothing. It renders
       # into /tmp, never diffs against what is committed, and writes a step
       # summary carrying HARDCODED counts ("192 per-action README.md" in a repo
