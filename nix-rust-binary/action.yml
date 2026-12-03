@@ -1,0 +1,80 @@
+name: 'pleme-io · nix-rust-binary'
+description: >-
+  Build one Rust release binary for one linux target with nix, through
+  substrate's rustBinaryPath (rustPlatform over the checkout's Cargo.lock,
+  a prebuilt fenix rust-std for the target, static musl unless the crate is a
+  GUI app), and stage it as <directory>/<binary>-<suffix> with a .sha256 sidecar,
+  the layout rust-cross-build stages. Nothing compiles outside the nix store.
+branding: { icon: 'package', color: 'blue' }
+
+inputs:
+  binary-name:
+    description: "The binary to build and stage."
+    required: true
+  package:
+    description: "The package that owns the binary (cargo -p). Empty builds the binary from the root package."
+    required: false
+    default: ""
+  target:
+    description: "The target triple; its architecture picks the cross toolchain, and the C library follows the crate (musl, or gnu for a GUI crate)."
+    required: true
+  suffix:
+    description: "The asset suffix, e.g. linux-x86_64."
+    required: true
+  features:
+    description: "Space-separated cargo features."
+    required: false
+    default: ""
+  no-default-features:
+    description: "true builds without the default features."
+    required: false
+    default: "false"
+  directory:
+    description: "Where the binary and its .sha256 are staged, relative to the checkout."
+    required: false
+    default: "dist"
+  substrate:
+    description: "The flake reference rustBinaryPath is read from."
+    required: false
+    default: "github:pleme-io/substrate"
+  github-token:
+    description: "Token for nix's GitHub fetcher, for private pleme-io inputs and git crates."
+    required: false
+    default: ""
+
+outputs:
+  out-path:
+    description: "The store path the binary was built into."
+    value: ${{ steps.build.outputs.out-path }}
+
+runs:
+  using: composite
+  steps:
+    - uses: pleme-io/actions/nix-setup@main
+      with:
+        github-token: ${{ inputs.github-token }}
+    - id: build
+      shell: bash
+      env:
+        BIN: ${{ inputs.binary-name }}
+        SUFFIX: ${{ inputs.suffix }}
+        DEST: ${{ inputs.directory }}
+        EXPR: >-
+          let substrate = builtins.getFlake "${{ inputs.substrate }}";
+          in import substrate.rustBinaryPath {
+            nixpkgs = substrate.inputs.nixpkgs;
+            fenix = substrate.inputs.fenix;
+            system = builtins.currentSystem;
+            root = ./.;
+            binary = "${{ inputs.binary-name }}";
+            package = "${{ inputs.package }}";
+            target = "${{ inputs.target }}";
+            features = "${{ inputs.features }}";
+            noDefaultFeatures = ${{ inputs.no-default-features == 'true' && 'true' || 'false' }};
+          }
+      run: |
+        out=$(nix build --impure -L --no-link --print-out-paths --expr "$EXPR")
+        echo "out-path=$out" >> "$GITHUB_OUTPUT"
+        mkdir -p "$DEST"
+        install -m 0755 "$out/bin/$BIN" "$DEST/$BIN-$SUFFIX"
+        (cd "$DEST" && sha256sum "$BIN-$SUFFIX" > "$BIN-$SUFFIX.sha256")

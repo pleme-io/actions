@@ -54,10 +54,11 @@ nix eval --raw github:pleme-io/substrate#lib.aarch64-darwin.release.patterns
 
 - [`restic-backup`](./restic-backup/) — Run a restic backup to any supported repo (s3/b2/sftp/etc).
 
-### `build` — 1 primitive(s)
+### `build` — 2 primitive(s)
 
 > 🔨 Build — cross-compile / OCI / Ansible
 
+- [`nix-rust-binary`](./nix-rust-binary/) — nix build of one Rust release binary for one linux target (static musl, or glibc for a GUI crate) through substrate's rustBinaryPath, staged with its sha256 into ./dist
 - [`rust-cross-build`](./rust-cross-build/) — cargo build --release for a target, stage binary + sha256 into ./dist
 
 ### `bump` — 2 primitive(s)
