@@ -27,6 +27,10 @@ inputs:
     description: "Space-separated installables to `nix build` in place of `nix flake check`, with the same flags and naming: a repo that has already chosen which checks a change needs. Empty checks the whole flake."
     required: false
     default: ""
+  expr:
+    description: "A Nix expression to `nix build --no-link --impure --expr` in place of `nix flake check` and `only`, with the same flags and naming: a check the flake does not declare, such as substrate's per-crate Rust tests over this checkout. Empty uses only or the whole flake."
+    required: false
+    default: ""
   keep-going:
     description: "Build every check past the first failure, so one run names them all. false stops at the first, as nix does."
     required: false
@@ -147,6 +151,7 @@ runs:
       env:
         FLAKE_ARGS: ${{ inputs.flake-args }}
         ONLY: ${{ inputs.only }}
+        EXPR: ${{ inputs.expr }}
         NO_WARN_DIRTY: ${{ inputs.no-warn-dirty }}
         KEEP_GOING: ${{ inputs.keep-going }}
         FALLBACK: ${{ inputs.fallback }}

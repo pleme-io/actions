@@ -1,0 +1,57 @@
+name: 'pleme-io · nix-rust-tests'
+description: >-
+  Run a Rust checkout's tests as nix checks: the flake's own `rust-test-*`
+  checks when it declares them, else substrate's per-crate rust-test checks
+  over the checkout (rustTestGatePath), one derivation per crate over one
+  compiled dependency graph, then the sum of tests that passed against
+  min-passed. Nothing compiles outside the nix store.
+branding: { icon: 'check-circle', color: 'blue' }
+
+inputs:
+  directory:
+    description: "The directory holding Cargo.toml and Cargo.lock, relative to the checkout. Empty is the checkout root."
+    required: false
+    default: ""
+  min-passed:
+    description: "The fewest tests that must pass across every crate. 1 refuses a run that executed nothing; 0 accepts a repo with no tests."
+    required: false
+    default: "1"
+  flake-checks:
+    description: "true builds the flake's own rust-test-* checks when the directory's flake declares any; false always uses substrate's builder over the checkout."
+    required: false
+    default: "true"
+  substrate:
+    description: "The flake reference substrate's gate is read from. substrate's own pipeline passes its checkout, so a change is tested by itself."
+    required: false
+    default: "github:pleme-io/substrate"
+  github-token:
+    description: "Token for nix's GitHub fetcher, for private pleme-io inputs and git crates."
+    required: false
+    default: ""
+
+outputs:
+  failed:
+    description: "Derivations named as failed. 0 on a green run."
+    value: ${{ steps.check.outputs.failed }}
+
+runs:
+  using: composite
+  steps:
+    - id: check
+      uses: pleme-io/actions/nix-flake-check@main
+      with:
+        github-token: ${{ inputs.github-token }}
+        expr: >-
+          let
+            substrate = builtins.getFlake "${{ inputs.substrate }}";
+            root = ./. + "/${{ inputs.directory }}";
+            system = builtins.currentSystem;
+            own = if ${{ inputs.flake-checks }} && builtins.pathExists (root + "/flake.nix")
+              then (builtins.getFlake (toString root)).checks.${system} or { }
+              else { };
+          in import substrate.rustTestGatePath {
+            nixpkgs = substrate.inputs.nixpkgs;
+            inherit system root;
+            minPassed = ${{ inputs.min-passed }};
+            checks = own;
+          }

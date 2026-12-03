@@ -23,6 +23,8 @@ steps:
 |---|---|---|---|
 | `flake-args` | no | `` | Extra arguments appended to `nix flake check` (e.g. --override-input) |
 | `no-warn-dirty` | no | `true` | Pass --no-warn-dirty (default true) |
+| `only` | no | `` | Installables to `nix build` in place of `nix flake check` |
+| `expr` | no | `` | A Nix expression to `nix build --impure --expr` in place of both |
 
 ## Configuration via `.pleme-io-release.toml`
 

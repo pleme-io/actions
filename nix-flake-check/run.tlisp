@@ -7,6 +7,7 @@
 ;;   FALLBACK            — "true" builds from source when a substitute fails
 ;;   LOG_LINES           — nix's per-failure tail; "" keeps nix's own 25
 ;;   ONLY                — installables to `nix build` in place of `nix flake check`
+;;   EXPR                — a Nix expression to `nix build --impure --expr` in place of both
 ;;   NIX_FLAKE_CHECK_LOG — when set, the output also goes to this file, for run.b
 
 (define (nfc:words text)
@@ -15,15 +16,23 @@
 (define (nfc:when on? args)
   (if (equal? on? "true") args (list)))
 
-(define (nfc:arguments no-warn keep-going fallback log-lines flake-args only)
+(define (nfc:verb only expr)
+  (if (not (equal? expr ""))
+    (list "build" "--no-link" "--impure")
+    (if (equal? only "") (list "flake" "check") (list "build" "--no-link"))))
+
+(define (nfc:subject only expr)
+  (if (equal? expr "") (nfc:words only) (list "--expr" expr)))
+
+(define (nfc:arguments no-warn keep-going fallback log-lines flake-args only expr)
   (append
-    (if (equal? only "") (list "flake" "check") (list "build" "--no-link"))
+    (nfc:verb only expr)
     (nfc:when no-warn (list "--no-warn-dirty"))
     (nfc:when keep-going (list "--keep-going"))
     (nfc:when fallback (list "--fallback"))
     (if (equal? log-lines "") (list) (list "--log-lines" log-lines))
     (nfc:words flake-args)
-    (nfc:words only)))
+    (nfc:subject only expr)))
 
 (define (nfc:command log args)
   (if (equal? log "")
@@ -40,7 +49,8 @@
       (env-get "FALLBACK" "true")
       (env-get "LOG_LINES" "200")
       (env-get "FLAKE_ARGS" "")
-      (env-get "ONLY" "")))
+      (env-get "ONLY" "")
+      (env-get "EXPR" "")))
   (log-info (string-append "nix " (string-join " " args)))
   (exit (apply exec-check (nfc:command (env-get "NIX_FLAKE_CHECK_LOG" "") args))))
 

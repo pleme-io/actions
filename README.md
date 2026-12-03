@@ -421,11 +421,12 @@ nix eval --raw github:pleme-io/substrate#lib.aarch64-darwin.release.patterns
 - [`onepassword-fetch`](./onepassword-fetch/) — Fetch a secret from 1Password via Service Account token. Sibling of akeyless-secret-fetch.
 - [`semgrep-scan`](./semgrep-scan/) — Semgrep SAST scan with configurable rule set.
 
-### `validation` — 6 primitive(s)
+### `validation` — 7 primitive(s)
 
 > 🚦 Validation — per-language gates + universal lints
 
 - [`nix-flake-check`](./nix-flake-check/) — Run `nix flake check` with DeterminateSystems Nix
+- [`nix-rust-tests`](./nix-rust-tests/) — A Rust checkout's tests as per-crate nix checks: the flake's own rust-test-* checks, else substrate's builder over the checkout, then a minimum of passed tests.
 - [`npm-gate`](./npm-gate/) — PR-time quality gate for an npm repo: prettier --check + eslint + npm test (each conditionally run based on script presence in package.json).
 - [`python-gate`](./python-gate/) — PR-time quality gate for a Python repo: ruff format --check + ruff check + pytest. Universal across uv/poetry/hatch layouts.
 - [`rust-gate`](./rust-gate/) — PR-time quality gate for a Rust repo: cargo fmt --check + cargo clippy + cargo test. Universal for both workspace + single-crate shapes.
