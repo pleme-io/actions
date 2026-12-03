@@ -41,6 +41,9 @@
   (filter (lambda (w) (not (equal? w "")))
     (string-split (string-replace (string-replace (string-trim s) "\n" " ") "\t" " ") " ")))
 
+(define (ns:owned-by owners repos)
+  (filter (lambda (r) (member? (car (string-split r "/")) owners)) repos))
+
 (define (ns:scoped-line token private)
   (string-join " "
     (cons "access-tokens ="
@@ -89,10 +92,12 @@
          (own (env-get "GITHUB_REPOSITORY" ""))
          (named (ns:words (env-get "PRIVATE_REPOS" "")))
          (read-any? (or (not (equal? flake "")) (not (equal? cargo "")) (not (null? named))))
+         (owners (ns:words (env-get "OWNERS" (env-get "GITHUB_REPOSITORY_OWNER" ""))))
          (candidates
            (ns:dedupe
              (filter (lambda (r) (not (equal? r "")))
-               (append (list own) named (ns:flake-github-repos flake) (ns:cargo-github-repos cargo)))))
+               (append (list own) named
+                 (ns:owned-by owners (append (ns:flake-github-repos flake) (ns:cargo-github-repos cargo)))))))
          (private
            (if (equal? scope "host") (list)
              (filter (lambda (r) (not (ns:public? r))) candidates)))

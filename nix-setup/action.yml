@@ -42,7 +42,10 @@ branding: { icon: 'download', color: 'blue' }
 #                       line of its own; both lines come from this ONE input,
 #                       so they cannot disagree about which token wins. Unset,
 #                       the installer falls back to `github.token`, exactly as
-#                       a bare `uses:` of the installer does.
+#                       a bare `uses:` of the installer does. token-scope repos
+#                       (default) narrows both to the private repositories the
+#                       lock files name (run.tlisp), where tatara-script is on
+#                       PATH; host, or no tatara-script, is the line above.
 #
 #   installer pin       A commit SHA, not @main: an unpinned third-party action
 #                       is arbitrary code from a moving branch running with the
@@ -91,6 +94,22 @@ inputs:
       default, `github.token`.
     required: false
     default: ""
+  token-scope:
+    description: >-
+      repos (default): where a tatara-script binary is on PATH, the token
+      reaches only the repositories in the checkout's flake.lock and
+      Cargo.lock, plus private-repos and the running repository, that an
+      anonymous git ls-remote cannot read, so nix fetches every public input
+      from the quota-free archive URL instead of the API. With no lock file
+      and no private-repos, or no tatara-script, it writes the host-wide line.
+      host: the host-wide `github.com=<token>` line, every input through the
+      API.
+    required: false
+    default: "repos"
+  private-repos:
+    description: "owner/repo words that get the token in scope repos beside those found in the lock files, for a private input the checkout's lock files do not name."
+    required: false
+    default: ""
   extra-conf:
     description: >-
       Extra nix.conf lines, appended after the ones this action writes. A
@@ -132,6 +151,12 @@ outputs:
   cache:
     description: 'The cache URL added as a substituter, or empty when none was (off, unset, or it did not answer).'
     value: ${{ steps.cache.outputs.use == 'true' && steps.cache.outputs.url || '' }}
+  token-scope:
+    description: 'Which access-tokens line nix got: repos, host with the reason scope repos fell back, or empty for the host-wide line.'
+    value: ${{ steps.scope.outputs.token-scope }}
+  substrate-rev:
+    description: 'The pleme-io/substrate HEAD commit read by git ls-remote when nextest is "true" in scope repos, which nix builds in place of a ref it would resolve through the API.'
+    value: ${{ steps.scope.outputs.substrate-rev }}
   nextest-bin:
     description: >-
       Absolute path of the cargo-nextest binary when `nextest` is "true", empty
@@ -177,13 +202,29 @@ runs:
         if [ "$MODE" = on ] || curl -fsS --connect-timeout 1 -m "$BOUND" -o /dev/null "${URL%/}/nix-cache-info"; then echo "use=true" >> "$GITHUB_OUTPUT"
         else echo "::notice title=sui-cache::sui cache down, skipped: ${URL} did not answer within ${BOUND}s"; fi
 
+    - name: Scope the GitHub token
+      id: scope
+      if: inputs.token-scope != 'host'
+      continue-on-error: true
+      shell: bash
+      env:
+        SCOPE: ${{ inputs.token-scope }}
+        TOKEN: ${{ inputs.github-token }}
+        FALLBACK_TOKEN: ${{ github.token }}
+        PRIVATE_REPOS: ${{ inputs.private-repos }}
+        NEXTEST: ${{ inputs.nextest }}
+      run: |
+        command -v tatara-script >/dev/null || { echo "::notice title=nix-setup::no tatara-script on PATH; the token stays host-wide"; exit 0; }
+        cat "${{ github.action_path }}/../_tlisp-stdlib/stdlib.tlisp" "${{ github.action_path }}/run.tlisp" > "$RUNNER_TEMP/nix-setup-scope.tlisp"
+        tatara-script "$RUNNER_TEMP/nix-setup-scope.tlisp"
+
     - name: Install Nix (DeterminateSystems)
       uses: DeterminateSystems/nix-installer-action@ef8a148080ab6020fd15196c2084a2eea5ff2d25 # v22
       with:
-        github-token: ${{ inputs.github-token || github.token }}
+        github-token: ${{ steps.scope.outputs.token-scope == '' && (inputs.github-token || github.token) || steps.scope.outputs.installer-token }}
         extra-conf: |
           ${{ runner.os == 'Linux' && 'sandbox = relaxed' || '' }}
-          ${{ inputs.github-token && format('access-tokens = github.com={0}', inputs.github-token) || '' }}
+          ${{ steps.scope.outputs.token-scope == '' && inputs.github-token && format('access-tokens = github.com={0}', inputs.github-token) || steps.scope.outputs.installer-access-tokens }}
           ${{ steps.cache.outputs.use == 'true' && format('extra-substituters = {0}', steps.cache.outputs.url) || '' }}
           ${{ steps.cache.outputs.use == 'true' && format('extra-trusted-public-keys = {0}', steps.cache.outputs.keys) || '' }}
           ${{ steps.cache.outputs.use == 'true' && 'connect-timeout = 5' || '' }}
@@ -196,7 +237,7 @@ runs:
       env:
         PLEME_NIX_CONF: |
           ${{ runner.os == 'Linux' && 'sandbox = relaxed' || '' }}
-          ${{ inputs.github-token && format('access-tokens = github.com={0}', inputs.github-token) || '' }}
+          ${{ steps.scope.outputs.token-scope == '' && inputs.github-token && format('access-tokens = github.com={0}', inputs.github-token) || steps.scope.outputs.access-tokens }}
           ${{ steps.cache.outputs.use == 'true' && format('extra-substituters = {0}', steps.cache.outputs.url) || '' }}
           ${{ steps.cache.outputs.use == 'true' && format('extra-trusted-public-keys = {0}', steps.cache.outputs.keys) || '' }}
           ${{ steps.cache.outputs.use == 'true' && 'connect-timeout = 5' || '' }}
@@ -212,9 +253,11 @@ runs:
       id: nextest
       if: inputs.nextest == 'true'
       shell: bash
+      env:
+        REV: ${{ steps.scope.outputs.substrate-rev }}
       run: |
         link="${RUNNER_TEMP}/nix-setup-cargo-nextest"
-        nix build --out-link "$link" github:pleme-io/substrate#cargo-nextest
+        nix build --out-link "$link" "github:pleme-io/substrate${REV:+/$REV}#cargo-nextest"
         echo "${link}/bin" >> "$GITHUB_PATH"
         echo "bin=${link}/bin/cargo-nextest" >> "$GITHUB_OUTPUT"
         "${link}/bin/cargo-nextest" nextest --version

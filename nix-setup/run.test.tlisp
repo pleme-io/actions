@@ -39,3 +39,9 @@
     "host scope with no token: the installer's github.token")
   (assert (equal? (nth 1 (ns:plan "repos" "T" "G" #f (list))) "access-tokens = github.com=T")
     "nothing to scope from: the host-wide line, never a token withheld from a private input"))
+
+(deftest "ns:owned-by — only the token's own owners are probed"
+  (assert (equal? (ns:owned-by (list "pleme-io") (list "pleme-io/hayai" "NixOS/nixpkgs" "nix-community/fenix" "pleme-io/substrate"))
+                  (list "pleme-io/hayai" "pleme-io/substrate"))
+    "another owner's repository gets no probe and no token")
+  (assert (equal? (ns:owned-by (list) (list "pleme-io/hayai")) (list)) "no owner, no candidates"))
