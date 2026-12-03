@@ -1,13 +1,17 @@
 ;; adoption-audit/run.tlisp — fleet adoption survey for the
 ;; ★★ AUTO-RELEASE directive.
 
-(define org (env-required "ORG"))
+(define org (if (equal? (env-get "TLISP_TEST" "") "") (env-required "ORG") "pleme-io"))
 
 (define excl-arch (env-get "EXCLUDE_ARCHIVED" "true"))
 
 (define vis (env-get "VISIBILITY" "public"))
 
 (define open-issue (env-get "OPEN_ISSUE" "false"))
+
+(define (aa:default-probe visibility) (if (equal? visibility "public") "git" "api"))
+
+(define probe (env-get "PROBE" (aa:default-probe vis)))
 
 ;; List repos via gh api with pagination.
 (define list-cmd
@@ -24,135 +28,148 @@
       "true")
     ") | .name'"))
 
-(log-info (string-append "==> listing repos: " list-cmd))
+(define aa:path ".github/workflows/auto-release.yml")
 
-(define list-r (exec-capture "sh" "-c" list-cmd))
+(define (aa:probe-plan probe org r dir)
+  (if (equal? probe "api")
+    (list (list "gh" "api" (string-append "repos/" org "/" r "/contents/" aa:path) "--silent"))
+    (list
+      (list "git" "-c" "credential.helper=" "clone" "--quiet" "--depth" "1" "--filter=blob:none" "--no-checkout"
+        (string-append "https://github.com/" org "/" r ".git") dir)
+      (list "git" "-C" dir "cat-file" "-e" (string-append "HEAD:" aa:path)))))
 
-(cond ((not (= (status-of list-r) 0)) (log-error "gh repo list failed") (exit 1)))
+(define (aa:run-plan plan)
+  (cond
+    ((null? plan) #t)
+    ((= (status-of (apply exec-capture (car plan))) 0) (aa:run-plan (cdr plan)))
+    (else #f)))
 
-(define repos (string-split (string-trim (stdout-of list-r)) "\n"))
-
-(log-info (string-append "scanning " (string-format "{}" (length repos)) " repos"))
-
-;; For each repo: check if .github/workflows/auto-release.yml exists.
 (define (check-repo r)
-  (let
-    ((cmd (string-append
-        "gh api repos/"
-        org
-        "/"
-        r
-        "/contents/.github/workflows/auto-release.yml"
-        " --silent 2>/dev/null")))
-    (= (status-of (exec-capture "sh" "-c" cmd)) 0)))
+  (let* ((dir (string-append (env-get "RUNNER_TEMP" "/tmp") "/adoption-audit-" r))
+         (found (aa:run-plan (aa:probe-plan probe org r dir))))
+    (exec-capture "rm" "-rf" dir)
+    found))
 
-(define adopted 0)
+(define (aa:main)
+  (log-info (string-append "==> listing repos: " list-cmd))
 
-(define gap-list (list))
+  (define list-r (exec-capture "sh" "-c" list-cmd))
 
-(define (audit-repos rs)
+  (cond ((not (= (status-of list-r) 0)) (log-error "gh repo list failed") (exit 1)))
+
+  (define repos (string-split (string-trim (stdout-of list-r)) "\n"))
+
+  (log-info (string-append "scanning " (string-format "{}" (length repos)) " repos"))
+
+  (define adopted 0)
+
+  (define gap-list (list))
+
+  (define (audit-repos rs)
+    (cond
+      ((null? rs) #t)
+      ((equal? (car rs) "") (audit-repos (cdr rs)))
+      (else
+        (cond
+          ((check-repo (car rs)) (set! adopted (+ adopted 1)))
+          (else (set! gap-list (cons (car rs) gap-list))))
+        (audit-repos (cdr rs)))))
+
+  (audit-repos repos)
+
+  (define total (length repos))
+
+  (define gaps (length gap-list))
+
+  (define pct
+    (cond
+      ((= total 0) "0")
+      (else
+        (let
+          ((p-r
+             (exec-capture "sh"
+               "-c"
+               (string-append
+                 "echo "
+                 (string-format "{}" adopted)
+                 " "
+                 (string-format "{}" total)
+                 " | awk '{printf \"%.1f\", $1*100/$2}'"))))
+          (string-trim (stdout-of p-r))))))
+
+  (append-output (string-append "total-repos=" (string-format "{}" total)))
+
+  (append-output (string-append "adopted-count=" (string-format "{}" adopted)))
+
+  (append-output (string-append "gap-count=" (string-format "{}" gaps)))
+
+  (append-output (string-append "adoption-pct=" pct))
+
+  ;; Emit markdown report.
+  (define report
+    (string-append
+      "# pleme-io ★★ AUTO-RELEASE adoption audit\n\n"
+      "**Org**: "
+      org
+      "\n"
+      "**Scanned**: "
+      (string-format "{}" total)
+      " "
+      vis
+      " repos"
+      (if (equal? excl-arch "true")
+        " (excl. archived)"
+        "")
+      "\n"
+      "**Adopted**: "
+      (string-format "{}" adopted)
+      " ("
+      pct
+      "%)\n"
+      "**Gap**: "
+      (string-format "{}" gaps)
+      "\n\n"
+      "## Gap repos (no .github/workflows/auto-release.yml)\n\n"))
+
+  (define (render-gap-rows gs acc)
+    (cond
+      ((null? gs)
+        (write-file "/tmp/adoption-audit.md" (string-append report acc))
+        (append-output "report-path=/tmp/adoption-audit.md"))
+      (else (render-gap-rows (cdr gs) (string-append acc "- " (car gs) "\n")))))
+
+  (render-gap-rows gap-list "")
+
+  (log-info
+    (string-append
+      "adoption: "
+      (string-format "{}" adopted)
+      "/"
+      (string-format "{}" total)
+      " ("
+      pct
+      "%)"))
+
   (cond
-    ((null? rs) #t)
-    ((equal? (car rs) "") (audit-repos (cdr rs)))
-    (else
-      (cond
-        ((check-repo (car rs)) (set! adopted (+ adopted 1)))
-        (else (set! gap-list (cons (car rs) gap-list))))
-      (audit-repos (cdr rs)))))
+    ((equal? open-issue "true")
+      (log-info "==> opening tracking issue")
+      (exec-or-die
+        (list
+          "gh"
+          "issue"
+          "create"
+          "--repo"
+          (string-append org "/actions")
+          "--title"
+          (string-append
+            "Adoption audit: "
+            (string-format "{}" gaps)
+            " repos missing auto-release.yml")
+          "--body-file"
+          "/tmp/adoption-audit.md"
+          "--label"
+          "adoption-audit"))))
 
-(audit-repos repos)
+  (exit 0))
 
-(define total (length repos))
-
-(define gaps (length gap-list))
-
-(define pct
-  (cond
-    ((= total 0) "0")
-    (else
-      (let
-        ((p-r
-           (exec-capture "sh"
-             "-c"
-             (string-append
-               "echo "
-               (string-format "{}" adopted)
-               " "
-               (string-format "{}" total)
-               " | awk '{printf \"%.1f\", $1*100/$2}'"))))
-        (string-trim (stdout-of p-r))))))
-
-(append-output (string-append "total-repos=" (string-format "{}" total)))
-
-(append-output (string-append "adopted-count=" (string-format "{}" adopted)))
-
-(append-output (string-append "gap-count=" (string-format "{}" gaps)))
-
-(append-output (string-append "adoption-pct=" pct))
-
-;; Emit markdown report.
-(define report
-  (string-append
-    "# pleme-io ★★ AUTO-RELEASE adoption audit\n\n"
-    "**Org**: "
-    org
-    "\n"
-    "**Scanned**: "
-    (string-format "{}" total)
-    " "
-    vis
-    " repos"
-    (if (equal? excl-arch "true")
-      " (excl. archived)"
-      "")
-    "\n"
-    "**Adopted**: "
-    (string-format "{}" adopted)
-    " ("
-    pct
-    "%)\n"
-    "**Gap**: "
-    (string-format "{}" gaps)
-    "\n\n"
-    "## Gap repos (no .github/workflows/auto-release.yml)\n\n"))
-
-(define (render-gap-rows gs acc)
-  (cond
-    ((null? gs)
-      (write-file "/tmp/adoption-audit.md" (string-append report acc))
-      (append-output "report-path=/tmp/adoption-audit.md"))
-    (else (render-gap-rows (cdr gs) (string-append acc "- " (car gs) "\n")))))
-
-(render-gap-rows gap-list "")
-
-(log-info
-  (string-append
-    "adoption: "
-    (string-format "{}" adopted)
-    "/"
-    (string-format "{}" total)
-    " ("
-    pct
-    "%)"))
-
-(cond
-  ((equal? open-issue "true")
-    (log-info "==> opening tracking issue")
-    (exec-or-die
-      (list
-        "gh"
-        "issue"
-        "create"
-        "--repo"
-        (string-append org "/actions")
-        "--title"
-        (string-append
-          "Adoption audit: "
-          (string-format "{}" gaps)
-          " repos missing auto-release.yml")
-        "--body-file"
-        "/tmp/adoption-audit.md"
-        "--label"
-        "adoption-audit"))))
-
-(exit 0)
+(if (equal? (env-get "TLISP_TEST" "") "") (aa:main) #t)

@@ -14,6 +14,10 @@ inputs:
     description: "public | private | both"
     required: false
     default: "public"
+  probe:
+    description: "How each repository's auto-release.yml is found: git (a tree-only clone over github.com, no API quota) or api (the contents API). Empty is git for public and api otherwise."
+    required: false
+    default: ""
   open-issue:
     description: "Open a tracking issue listing gap repos"
     required: false
@@ -55,4 +59,5 @@ runs:
         EXCLUDE_ARCHIVED: ${{ inputs.exclude-archived }}
         VISIBILITY: ${{ inputs.visibility }}
         OPEN_ISSUE: ${{ inputs.open-issue }}
+        PROBE: ${{ inputs.probe || (inputs.visibility == 'public' && 'git' || 'api') }}
         GH_TOKEN: ${{ github.token }}

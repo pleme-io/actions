@@ -1,0 +1,22 @@
+(deftest "aa:probe-plan — git reads the file from a tree-only clone, no API"
+  (let ((plan (aa:probe-plan "git" "pleme-io" "blue" "/t/blue")))
+    (assert (= (length plan) 2) "clone, then cat-file")
+    (assert (equal? (car (car plan)) "git") "the clone is git")
+    (assert (member? "https://github.com/pleme-io/blue.git" (car plan)) "over github.com, not api.github.com")
+    (assert (member? "--filter=blob:none" (car plan)) "trees only")
+    (assert (equal? (nth 1 plan) (list "git" "-C" "/t/blue" "cat-file" "-e" "HEAD:.github/workflows/auto-release.yml")) "existence from the tree")))
+
+(deftest "aa:probe-plan — api stays a configured variant"
+  (assert (equal? (aa:probe-plan "api" "pleme-io" "blue" "/t/blue")
+                  (list (list "gh" "api" "repos/pleme-io/blue/contents/.github/workflows/auto-release.yml" "--silent")))
+    "the contents API"))
+
+(deftest "aa:default-probe — git for public repos, api where anonymous git cannot read"
+  (assert (equal? (aa:default-probe "public") "git") "public")
+  (assert (equal? (aa:default-probe "private") "api") "private")
+  (assert (equal? (aa:default-probe "all") "api") "all"))
+
+(deftest "aa:run-plan — every step must succeed"
+  (assert (aa:run-plan (list (list "true") (list "true"))) "both succeed")
+  (assert (not (aa:run-plan (list (list "true") (list "false")))) "the second fails")
+  (assert (not (aa:run-plan (list (list "false") (list "true")))) "the first fails"))
