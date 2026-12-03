@@ -6,8 +6,8 @@
 #     MODE=write <stdlib + output-contract-sync/run.tlisp>
 #
 # actions                396
-# routing tatara-script  360
-# distinct keys written  374
+# routing tatara-script  359
+# distinct keys written  369
 # dynamic key expansions 8
 # inner union (generated)382
 #
@@ -267,7 +267,7 @@ nix-image	tatara-script	run.tlisp	4	8
 nix-node-matrix	tatara-script	run.tlisp	4	4
 nix-rust-binary	own-runner	-	0	1
 nix-rust-tests	own-runner	-	0	1
-nix-setup	tatara-script	run.tlisp	5	7
+nix-setup	own-runner	-	0	2
 nix-tool	own-runner	-	0	1
 no-cve-suppression	tatara-script	run.tlisp	3	3
 notion-db-row-add	tatara-script	run.tlisp	1	1
@@ -815,11 +815,6 @@ nix-node-matrix	count	static	declared	forwarded
 nix-node-matrix	matrix	static	declared	forwarded
 nix-node-matrix	nodes	static	declared	forwarded
 nix-node-matrix	reason	static	declared	forwarded
-nix-setup	access-tokens	static	declared	forwarded
-nix-setup	installer-access-tokens	static	declared	forwarded
-nix-setup	installer-token	static	declared	forwarded
-nix-setup	substrate-rev	static	declared	forwarded
-nix-setup	token-scope	static	declared	forwarded
 no-cve-suppression	baselined	static	declared	forwarded
 no-cve-suppression	files-scanned	static	declared	forwarded
 no-cve-suppression	violations	static	declared	forwarded
