@@ -1,0 +1,116 @@
+(define ns:host "github.com")
+
+(define (ns:repo-of-path path)
+  (let ((parts (filter (lambda (p) (not (equal? p ""))) (string-split path "/"))))
+    (if (>= (length parts) 2)
+      (let ((repo (nth 1 parts)))
+        (string-append (car parts) "/"
+          (if (string-suffix? repo ".git") (string-take repo (- (string-length repo) 4)) repo)))
+      "")))
+
+(define (ns:flake-github-repos text)
+  (try
+    (let ((nodes (alist-get (json-parse text) "nodes" (list))))
+      (filter (lambda (r) (not (equal? r "")))
+        (map (lambda (node)
+               (let ((locked (alist-get (nth 1 node) "locked" (list))))
+                 (if (and (equal? (alist-get locked "type" "") "github")
+                          (equal? (alist-get locked "host" ns:host) ns:host))
+                   (string-append (alist-get locked "owner" "") "/" (alist-get locked "repo" ""))
+                   "")))
+             nodes)))
+    (catch (e) (list))))
+
+(define ns:cargo-git-prefix "source = \"git+https://github.com/")
+
+(define (ns:cargo-github-repos text)
+  (filter (lambda (r) (not (equal? r "")))
+    (map (lambda (line)
+           (let ((l (string-trim line)))
+             (if (string-prefix? l ns:cargo-git-prefix)
+               (ns:repo-of-path
+                 (car (string-split (car (string-split (car (string-split (string-strip-prefix l ns:cargo-git-prefix) "\"")) "#")) "?")))
+               "")))
+         (string-split text "\n"))))
+
+(define (ns:dedupe xs)
+  (reverse
+    (foldl (lambda (acc x) (if (member? x acc) acc (cons x acc))) (list) xs)))
+
+(define (ns:words s)
+  (filter (lambda (w) (not (equal? w "")))
+    (string-split (string-replace (string-replace (string-trim s) "\n" " ") "\t" " ") " ")))
+
+(define (ns:scoped-line token private)
+  (string-join " "
+    (cons "access-tokens ="
+      (map (lambda (r) (string-append ns:host "/" r "=" token)) private))))
+
+(define (ns:host-line token) (string-append "access-tokens = " ns:host "=" token))
+
+(define (ns:plan scope token fallback read-any? private)
+  (cond
+    ((equal? scope "host")
+      (if (equal? token "")
+        (list fallback "" "" "host")
+        (list token (ns:host-line token) (ns:host-line token) "host")))
+    ((equal? token "")
+      (list "" (if (null? private) "" (ns:scoped-line fallback private)) "" "repos"))
+    ((not read-any?)
+      (list token (ns:host-line token) (ns:host-line token) "host: no flake.lock or Cargo.lock to scope from"))
+    (else
+      (let ((line (ns:scoped-line token private)))
+        (list "" line line "repos")))))
+
+(define (ns:public? repo)
+  (= 0 (status-of (exec-capture "git" "-c" "credential.helper=" "-c" "core.askPass="
+                    "-c" "http.lowSpeedLimit=1" "-c" "http.lowSpeedTime=15"
+                    "ls-remote" "--exit-code" (string-append "https://" ns:host "/" repo ".git") "HEAD"))))
+
+(define (ns:read-or-empty path) (if (path-exists? path) (read-file path) ""))
+
+(define (ns:rev-of repo ref)
+  (let ((r (exec-capture "git" "-c" "credential.helper=" "ls-remote" "--exit-code"
+             (string-append "https://" ns:host "/" repo ".git") ref)))
+    (if (= (status-of r) 0)
+      (let ((first (car (string-split (string-trim (stdout-of r)) "\n"))))
+        (car (string-split first "\t")))
+      "")))
+
+(define (ns:main)
+  (env-set "GIT_TERMINAL_PROMPT" "0")
+  (env-set "GIT_CONFIG_NOSYSTEM" "1")
+  (env-set "GIT_CONFIG_GLOBAL" "/dev/null")
+  (let* ((scope (string-trim (env-get "SCOPE" "repos")))
+         (token (string-trim (env-get "TOKEN" "")))
+         (fallback (string-trim (env-get "FALLBACK_TOKEN" "")))
+         (flake (ns:read-or-empty (env-get "FLAKE_LOCK" "flake.lock")))
+         (cargo (ns:read-or-empty (env-get "CARGO_LOCK" "Cargo.lock")))
+         (own (env-get "GITHUB_REPOSITORY" ""))
+         (named (ns:words (env-get "PRIVATE_REPOS" "")))
+         (read-any? (or (not (equal? flake "")) (not (equal? cargo "")) (not (null? named))))
+         (candidates
+           (ns:dedupe
+             (filter (lambda (r) (not (equal? r "")))
+               (append (list own) named (ns:flake-github-repos flake) (ns:cargo-github-repos cargo)))))
+         (private
+           (if (equal? scope "host") (list)
+             (filter (lambda (r) (not (ns:public? r))) candidates)))
+         (plan (ns:plan scope token fallback read-any? private)))
+    (cond
+      ((not (or (equal? scope "repos") (equal? scope "host")))
+        (log-error (string-append "nix-setup: token-scope must be repos or host, got " scope))
+        (exit 1)))
+    (log-info (string-format "nix-setup: token scope {}, {} candidate repositories, token presented to: {}"
+                (nth 3 plan) (length candidates)
+                (if (equal? (nth 0 plan) "") (if (null? private) "none" (string-join " " private)) "github.com")))
+    (append-output (string-append "installer-token=" (nth 0 plan)))
+    (append-output (string-append "installer-access-tokens=" (nth 1 plan)))
+    (append-output (string-append "access-tokens=" (nth 2 plan)))
+    (append-output (string-append "token-scope=" (nth 3 plan)))
+    (cond
+      ((equal? (env-get "NEXTEST" "false") "true")
+        (append-output (string-append "substrate-rev=" (ns:rev-of "pleme-io/substrate" "HEAD")))))
+    (exit 0)))
+
+(if (equal? (env-get "TLISP_TEST" "") "") (ns:main) #t)

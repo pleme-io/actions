@@ -103,6 +103,9 @@ inputs:
 # improving a description is always safe.
 # BEGIN GENERATED OUTPUTS -- output-contract-sync; do not hand-edit below.
 outputs:
+  access-tokens:
+    description: "Forwarded from the script's GITHUB_OUTPUT (key: access-tokens)"
+    value: ${{ steps.exec.outputs.access-tokens }}
   action-taken:
     description: "Forwarded (key: action-taken) — written by 2 action dir(s): issue-create, pr-comment"
     value: ${{ steps.exec.outputs.action-taken }}
@@ -556,6 +559,12 @@ outputs:
   inputs-pushed:
     description: "Forwarded (key: inputs-pushed) — written by 1 action dir(s): super-cache-save"
     value: ${{ steps.exec.outputs.inputs-pushed }}
+  installer-access-tokens:
+    description: "Forwarded from the script's GITHUB_OUTPUT (key: installer-access-tokens)"
+    value: ${{ steps.exec.outputs.installer-access-tokens }}
+  installer-token:
+    description: "Forwarded from the script's GITHUB_OUTPUT (key: installer-token)"
+    value: ${{ steps.exec.outputs.installer-token }}
   interface:
     description: "Forwarded (key: interface) — written by 1 action dir(s): wireguard-up"
     value: ${{ steps.exec.outputs.interface }}
@@ -1063,6 +1072,9 @@ outputs:
   store-backend:
     description: "Forwarded (key: store-backend) — sui-service-up durable store tier"
     value: ${{ steps.exec.outputs.store-backend }}
+  substrate-rev:
+    description: "Forwarded from the script's GITHUB_OUTPUT (key: substrate-rev)"
+    value: ${{ steps.exec.outputs.substrate-rev }}
   suites-passed:
     description: "Forwarded from the script's GITHUB_OUTPUT (key: suites-passed)"
     value: ${{ steps.exec.outputs.suites-passed }}
@@ -1123,6 +1135,9 @@ outputs:
   token:
     description: "Forwarded from the script's GITHUB_OUTPUT (key: token)"
     value: ${{ steps.exec.outputs.token }}
+  token-scope:
+    description: "Forwarded from the script's GITHUB_OUTPUT (key: token-scope)"
+    value: ${{ steps.exec.outputs.token-scope }}
   tool:
     description: "Forwarded (key: tool) — written by 1 action dir(s): docs-publish"
     value: ${{ steps.exec.outputs.tool }}

@@ -1,0 +1,41 @@
+(define fixture-flake-lock
+  "{\"nodes\":{\"root\":{\"inputs\":{\"substrate\":\"substrate\"}},\"substrate\":{\"locked\":{\"type\":\"github\",\"owner\":\"pleme-io\",\"repo\":\"substrate\",\"rev\":\"a\"}},\"hayai\":{\"locked\":{\"type\":\"github\",\"owner\":\"pleme-io\",\"repo\":\"hayai\",\"rev\":\"b\"}},\"ghe\":{\"locked\":{\"type\":\"github\",\"host\":\"ghe.example\",\"owner\":\"x\",\"repo\":\"y\"}},\"tar\":{\"locked\":{\"type\":\"tarball\",\"url\":\"https://example/x.tar.gz\"}}},\"version\":7}")
+
+(define fixture-cargo-lock
+  "[[package]]\nname = \"nami-core\"\nsource = \"git+https://github.com/pleme-io/nami-core.git?rev=abc#abc\"\n\n[[package]]\nname = \"hayai\"\nsource = \"git+https://github.com/pleme-io/hayai?branch=main#def\"\n\n[[package]]\nname = \"serde\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n")
+
+(deftest "ns:flake-github-repos — github.com inputs only"
+  (assert (equal? (ns:flake-github-repos fixture-flake-lock) (list "pleme-io/hayai" "pleme-io/substrate"))
+    "github inputs on github.com; another host and a tarball are not candidates")
+  (assert (equal? (ns:flake-github-repos "") (list)) "no lock, no candidates")
+  (assert (equal? (ns:flake-github-repos "not json") (list)) "an unreadable lock is no candidates"))
+
+(deftest "ns:cargo-github-repos — git sources on github.com"
+  (assert (equal? (ns:cargo-github-repos fixture-cargo-lock) (list "pleme-io/nami-core" "pleme-io/hayai"))
+    ".git, query and fragment stripped; a registry source is not a candidate")
+  (assert (equal? (ns:dedupe (list "a/b" "c/d" "a/b")) (list "a/b" "c/d")) "dedupe keeps first order"))
+
+(deftest "ns:plan — repos scope never presents a host-wide token"
+  (let ((p (ns:plan "repos" "T" "G" #t (list "pleme-io/hayai"))))
+    (assert (equal? (nth 0 p) "") "the installer writes no github.com line of its own")
+    (assert (equal? (nth 1 p) "access-tokens = github.com/pleme-io/hayai=T") "only the private repo carries the token")
+    (assert (equal? (nth 2 p) (nth 1 p)) "a self-hosted runner gets the same line")
+    (assert (not (string-contains? (nth 1 p) "github.com=T")) "no host-wide entry"))
+  (let ((p (ns:plan "repos" "T" "G" #t (list))))
+    (assert (equal? (nth 1 p) "access-tokens =") "every input public: an empty map replaces any host-wide one")))
+
+(deftest "ns:plan — github.token reaches only the running repo"
+  (let ((p (ns:plan "repos" "" "G" #t (list "pleme-io/self"))))
+    (assert (equal? (nth 0 p) "") "the installer gets no token")
+    (assert (equal? (nth 1 p) "access-tokens = github.com/pleme-io/self=G") "scoped to the private running repo")
+    (assert (equal? (nth 2 p) "") "a self-hosted runner keeps its own nix.conf"))
+  (let ((p (ns:plan "repos" "" "G" #t (list))))
+    (assert (equal? (list (nth 0 p) (nth 1 p) (nth 2 p)) (list "" "" "")) "public repo: no token anywhere")))
+
+(deftest "ns:plan — host scope is the former line, and the fallback without a lock"
+  (assert (equal? (ns:plan "host" "T" "G" #t (list)) (list "T" "access-tokens = github.com=T" "access-tokens = github.com=T" "host"))
+    "host scope with a token")
+  (assert (equal? (ns:plan "host" "" "G" #t (list)) (list "G" "" "" "host"))
+    "host scope with no token: the installer's github.token")
+  (assert (equal? (nth 1 (ns:plan "repos" "T" "G" #f (list))) "access-tokens = github.com=T")
+    "nothing to scope from: the host-wide line, never a token withheld from a private input"))
