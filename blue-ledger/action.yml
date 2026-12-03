@@ -1,0 +1,51 @@
+name: 'pleme-io · blue-ledger'
+description: >-
+  Hold a repository's recorded debt ledger to its ratchet against a base
+  commit: a row may shrink or hold, and a new or larger row needs its typed
+  receipt. Runs the repository's own ledger program; a repository with no
+  ledger passes.
+branding: { icon: 'trending-down', color: 'blue' }
+
+inputs:
+  base:
+    description: 'The commit the ledger is compared against (the pull request base, or the push before).'
+    required: true
+  ledger:
+    description: 'The ledger file, relative to the working directory.'
+    required: false
+    default: 'gen/test-beside.baseline'
+  program:
+    description: 'The blue program whose `ratchet BASE` verb judges the ledger.'
+    required: false
+    default: 'gen/test-beside.b'
+  working-directory:
+    description: 'Directory to run in.'
+    required: false
+    default: '.'
+  blue:
+    description: 'The blue flake blue-setup installs when blue is not on PATH.'
+    required: false
+    default: 'github:pleme-io/blue'
+  github-token:
+    description: 'Passed to blue-setup for private flakes.'
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - id: has
+      shell: bash
+      run: if command -v blue >/dev/null; then echo "found=true" >> "$GITHUB_OUTPUT"; fi
+    - if: steps.has.outputs.found != 'true' && hashFiles(format('{0}/{1}', inputs.working-directory, inputs.ledger)) != ''
+      uses: pleme-io/actions/blue-setup@main
+      with:
+        blue: ${{ inputs.blue }}
+        github-token: ${{ inputs.github-token }}
+    - shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        LEDGER: ${{ inputs.ledger }}
+        PROGRAM: ${{ inputs.program }}
+        BASE: ${{ inputs.base }}
+      run: blue run --quiet "${{ github.action_path }}/run.b"

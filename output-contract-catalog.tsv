@@ -5,7 +5,7 @@
 # its status at BOTH composite boundaries. Regenerate with:
 #     MODE=write <stdlib + output-contract-sync/run.tlisp>
 #
-# actions                393
+# actions                394
 # routing tatara-script  359
 # distinct keys written  369
 # dynamic key expansions 8
@@ -62,6 +62,7 @@ benchmark-runner	own-runner	-	0	2
 bigorna	tatara-script	run.tlisp	7	7
 blue-build-plan	own-runner	-	0	3
 blue-check	own-runner	-	0	4
+blue-ledger	own-runner	-	0	0
 blue-reuse	own-runner	-	0	7
 blue-service-release	own-runner	-	0	11
 blue-setup	own-runner	-	0	1
