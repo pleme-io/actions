@@ -51,6 +51,7 @@ runs:
               else { };
           in import substrate.rustTestGatePath {
             nixpkgs = substrate.inputs.nixpkgs;
+            fenix = substrate.inputs.fenix;
             inherit system root;
             minPassed = ${{ inputs.min-passed }};
             checks = own;
