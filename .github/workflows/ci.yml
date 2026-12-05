@@ -15,7 +15,8 @@ on:
 jobs:
   validate-action-yml:
     name: Validate every action.yml
-    runs-on: ubuntu-latest
+    needs: resolve-runner
+    runs-on: ${{ needs.resolve-runner.outputs.runner }}
     steps:
       - uses: actions/checkout@v7
       - name: Check each action has an action.yml
@@ -40,7 +41,8 @@ jobs:
 
   lint-tlisp:
     name: Lint every *.tlisp file (paren / string / comment balance)
-    runs-on: ubuntu-latest
+    needs: resolve-runner
+    runs-on: ${{ needs.resolve-runner.outputs.runner }}
     steps:
       - uses: actions/checkout@v7
       # Self-host the lint action from the same repo's path so PRs
@@ -58,7 +60,8 @@ jobs:
 
   tlisp-tests:
     name: Run every *.test.tlisp via tatara-script --test
-    runs-on: ubuntu-latest
+    needs: resolve-runner
+    runs-on: ${{ needs.resolve-runner.outputs.runner }}
     steps:
       - uses: actions/checkout@v7
       # Discovers each <action>/run.test.tlisp, runs its (deftest ...) forms
@@ -114,7 +117,8 @@ jobs:
 
   enforce-no-shell:
     name: Enforce ★★ NO-SHELL directive across action.yml files
-    runs-on: ubuntu-latest
+    needs: resolve-runner
+    runs-on: ${{ needs.resolve-runner.outputs.runner }}
     steps:
       - uses: actions/checkout@v7
       - uses: ./action-shell-lint
@@ -124,7 +128,8 @@ jobs:
 
   enforce-no-runtime-install:
     name: Enforce hard rule -- no runtime tool installation
-    runs-on: ubuntu-latest
+    needs: resolve-runner
+    runs-on: ${{ needs.resolve-runner.outputs.runner }}
     steps:
       - uses: actions/checkout@v7
       # Existing debt is tracked in runtime-install-lint/baseline.txt and
@@ -139,7 +144,8 @@ jobs:
 
   banned-tools:
     name: Enforce banned external tools (skopeo -> doca)
-    runs-on: ubuntu-latest
+    needs: resolve-runner
+    runs-on: ${{ needs.resolve-runner.outputs.runner }}
     continue-on-error: true
     steps:
       - uses: actions/checkout@v7
@@ -155,7 +161,8 @@ jobs:
 
   enforce-output-contract:
     name: Enforce the two-boundary output contract (generated == committed)
-    runs-on: ubuntu-latest
+    needs: resolve-runner
+    runs-on: ${{ needs.resolve-runner.outputs.runner }}
     # `continue-on-error: true` REMOVED here and on the step below, 2026-08-08.
     # It was set in both places, in a job whose own comment says "A failure here
     # is fixed by regenerating, never by relaxing the check" -- so the check was
@@ -189,7 +196,8 @@ jobs:
 
   enforce-composite-graph:
     name: Composite action graph has no cycle and no chain past the bound
-    runs-on: ubuntu-latest
+    needs: resolve-runner
+    runs-on: ${{ needs.resolve-runner.outputs.runner }}
     steps:
       - uses: actions/checkout@v7
       - uses: ./blue-setup
@@ -269,7 +277,8 @@ jobs:
 
   smoke-spec-watch:
     name: Smoke — spec-watch (pure shell, no upstream dep)
-    runs-on: ubuntu-latest
+    needs: resolve-runner
+    runs-on: ${{ needs.resolve-runner.outputs.runner }}
     steps:
       - uses: actions/checkout@v7
       - name: First run (no cache) — changed=true
@@ -303,6 +312,7 @@ jobs:
 
   smoke-security-audit-git-source:
     name: Smoke — security-audit refuses a known-vulnerable git-sourced crate
+    # runner-policy: allow cargo-audit runs on the runner itself, not through nix
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -323,6 +333,7 @@ jobs:
 
   smoke-semver-check:
     name: Smoke — semver-check refuses lava-core 0.2.3 as a patch of 0.2.2
+    # runner-policy: allow cargo-semver-checks runs on the runner itself, not through nix
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -350,7 +361,8 @@ jobs:
 
   smoke-blue-test-sources:
     name: Smoke — blue-test realises each Bluefile.lock source pin
-    runs-on: ubuntu-latest
+    needs: resolve-runner
+    runs-on: ${{ needs.resolve-runner.outputs.runner }}
     steps:
       - uses: actions/checkout@v7
       - uses: ./nix-setup
@@ -374,6 +386,7 @@ jobs:
 
   smoke-nix-setup-nextest:
     name: Smoke — nix-setup nextest on PATH, not in the runner profile
+    # runner-policy: allow proves nix-setup installs nix on a fresh runner; plo shares one preinstalled daemon
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -399,6 +412,7 @@ jobs:
 
   sui-cache-silent-origin:
     name: A sui origin that never answers costs one bounded probe, no push and no failure
+    # runner-policy: allow binds the fixed port 127.0.0.1:5999; plo runners share one network namespace
     runs-on: ubuntu-latest
     env:
       SILENT: http://127.0.0.1:5999
@@ -450,6 +464,7 @@ jobs:
 
   smoke-nix-setup-cache:
     name: Smoke — nix-setup adds a cache that answers, never one that does not
+    # runner-policy: allow proves nix-setup writes substituters on a fresh runner; plo shares one nix.conf
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -476,6 +491,7 @@ jobs:
 
   git-credentials-no-sudo:
     name: git-credentials system scope on a runner with no sudo
+    # runner-policy: allow moves sudo away on the runner host
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -502,7 +518,8 @@ jobs:
 
   exec-arg-budget:
     name: No action inlines more tlisp than exec can carry
-    runs-on: ubuntu-latest
+    needs: resolve-runner
+    runs-on: ${{ needs.resolve-runner.outputs.runner }}
     steps:
       - uses: actions/checkout@v7
       # Self-hosted from this repo's own path, like tlisp-lint above, so a PR is
@@ -549,6 +566,7 @@ jobs:
 
   image-scan-go-reachability:
     name: image-scan judges Go findings with nothing on the runner
+    # runner-policy: allow installs trivy into /usr/local/bin with sudo
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -569,7 +587,8 @@ jobs:
 
   nix-flake-check-names:
     name: nix-flake-check names every failed derivation, past nix's tail
-    runs-on: ubuntu-latest
+    needs: resolve-runner
+    runs-on: ${{ needs.resolve-runner.outputs.runner }}
     steps:
       - uses: actions/checkout@v7
       - id: green
@@ -607,7 +626,8 @@ jobs:
 
   smoke-checked-run:
     name: checked-run runs argv in its directory, keeps the child's code, refuses a shell
-    runs-on: ubuntu-latest
+    needs: resolve-runner
+    runs-on: ${{ needs.resolve-runner.outputs.runner }}
     steps:
       - uses: actions/checkout@v7
       - uses: ./blue-setup
@@ -650,7 +670,8 @@ jobs:
 
   tatara-script-timeout:
     name: tatara-script stops a script that runs past timeout-minutes
-    runs-on: ubuntu-latest
+    needs: resolve-runner
+    runs-on: ${{ needs.resolve-runner.outputs.runner }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
