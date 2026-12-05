@@ -49,3 +49,31 @@
   (assert (equal? (dead-labels "${{ github.event.repository.private && 'camelot-builder-pleme' || 'ubuntu-latest' }}") (list "camelot-builder-pleme")) "dead label inside an expression")
   (assert (equal? (dead-labels "${{ fromJSON(inputs.runner-labels) }}") (list)) "an input is not a literal")
   (set! known-labels (list)))
+
+(define canonical-route
+  "${{ github.event.repository.private && (vars.PRIVATE_BUILDER_RUNNER || 'pleme-private') || (github.event.pull_request.head.repo.fork && 'ubuntu-latest' || vars.RUNNER_PUBLIC_DEFAULT || 'pleme-public-org') }}")
+
+(deftest "pool-violation? — only a trusted arm naming hosted x86_64 Linux is one"
+  (assert (pool-violation? "ubuntu-latest") "bare hosted label")
+  (assert (pool-violation? "ubuntu-24.04-8core") "larger hosted label")
+  (assert (pool-violation? "${{ github.event.repository.private && (vars.PRIVATE_BUILDER_RUNNER || 'pleme-private') || 'ubuntu-latest' }}") "public arm hosted")
+  (assert (not (pool-violation? canonical-route)) "fork arm only")
+  (assert (not (pool-violation? "${{ github.event_name == 'pull_request' && 'ubuntu-latest' || 'pleme-public-build' }}")) "every pull request hosted")
+  (assert (not (pool-violation? "ubuntu-24.04-arm")) "aarch64 has no pool")
+  (assert (not (pool-violation? "macos-15")) "darwin has no pool")
+  (assert (not (pool-violation? "${{ needs.resolve.outputs.runner }}")) "resolver output"))
+
+(define folded-wf
+  "jobs:\n  resolve:\n    runs-on: >-\n      ${{\n        inputs.runner != '' && inputs.runner\n        || (github.event.repository.private && 'pleme-private' || 'ubuntu-latest')\n      }}\n    steps: []\n")
+
+(define pool-wf
+  "jobs:\n  a:\n    runs-on: ubuntu-latest\n  b:\n    runs-on: ${{ needs.resolve.outputs.runner }}\n  c:\n    strategy:\n      matrix:\n        os: [macos-15, ubuntu-latest]\n    runs-on: ${{ matrix.os }}\n  d:\n    # runner-policy: allow upstream image test needs the hosted docker\n    runs-on: ubuntu-24.04\n  e:\n    runs-on: macos-latest\n")
+
+(deftest "pool-check-text — a hosted x86_64 Linux job is named, routed, darwin and waived ones are not"
+  (assert (= (length (pool-check-text "x/pool.yml" pool-wf)) 2) "literal + matrix leg")
+  (assert (= (length (pool-check-text "x/folded.yml" folded-wf)) 1) "a folded runs-on is read whole")
+  (assert (= (length (pool-check-text "x/routed.yml" (string-append "jobs:\n  a:\n    runs-on: " canonical-route "\n"))) 0) "canonical route"))
+
+(deftest "pool-check-text — a matrix include entry written as a flow map is read"
+  (assert (= (length (pool-check-text "x/include.yml" "jobs:\n  v:\n    strategy:\n      matrix:\n        include:\n          - { os: ubuntu-latest, goos: linux }\n          - { os: macos-latest, goos: darwin }\n    runs-on: ${{ matrix.os }}\n")) 1)
+          "the linux include leg"))

@@ -206,6 +206,95 @@
 
 (define (check-file path) (check-text path (read-file path)))
 
+(define public-pool (string-contains? (env-get "PUBLIC_POOL" "false") "true"))
+
+(define untrusted-arm
+  "(head\\.repo\\.fork|event_name\\s*==\\s*'pull_request')\\s*&&\\s*'ubuntu-[^']*'")
+
+(define (hosted-x86-linux s)
+  (filter (lambda (l) (not (string-ends-with? l "-arm")))
+          (re-find-all "ubuntu-[A-Za-z0-9.-]*[A-Za-z0-9]" (re-replace untrusted-arm s "untrusted"))))
+
+(define (pool-violation? s) (> (length (hosted-x86-linux s)) 0))
+
+(define (indent-of l) (string-length (nth 1 (re-captures "^(\\s*)" l))))
+
+(define (runs-on-value lines i)
+  (define line (nth i lines))
+  (define head (string-trim (nth 1 (string-split line "runs-on:"))))
+  (define n (length lines))
+  (define (more j acc)
+    (if (and (< j n)
+             (not (equal? (string-trim (nth j lines)) ""))
+             (> (indent-of (nth j lines)) (indent-of line)))
+        (more (+ j 1) (string-append acc " " (string-trim (nth j lines))))
+        acc))
+  (if (or (equal? head "") (re-match? "^[>|][-+]?$" head))
+      (more (+ i 1) "")
+      head))
+
+(define (matrix-flow-lines lines var)
+  (filter (lambda (i) (re-match? (string-append "[{,]\\s*" var "\\s*:") (nth i lines)))
+          (range 0 (length lines))))
+
+(define (pool-check-text label text)
+  (define lines (string-split text "\n"))
+  (define n (length lines))
+  (define found '())
+  (define (add! msg) (set! found (concat found (list msg))))
+  (define (walk i)
+    (if (>= i n)
+        #t
+        (begin
+          (define line (nth i lines))
+          (if (re-match? "^\\s*runs-on\\s*:" line)
+              (begin
+                (define value (runs-on-value lines i))
+                (define matrix-ref (re-captures "matrix\\.([A-Za-z_][A-Za-z0-9_-]*)" value))
+                (if (pool-violation? value)
+                    (if (waived? lines i) #t (add! (string-format "{}:{}  runs-on -> {}" label (+ i 1) value)))
+                    #t)
+                (if (> (length matrix-ref) 1)
+                    (for-each
+                      (lambda (vi)
+                        (define vl (nth vi lines))
+                        (if (and (or (pool-violation? vl)
+                                     (and (re-match? "\\}\\}\\s*-" value)
+                                          (re-match? "\\bubuntu\\b" vl)
+                                          (not (re-match? "\\}\\}\\s*-[^']*arm" value))))
+                                 (not (waived? lines vi)))
+                            (add! (string-format "{}:{}  matrix runner -> {}" label (+ vi 1) (string-trim vl)))
+                            #t))
+                      (distinct (concat (matrix-value-lines lines (nth 1 matrix-ref))
+                                        (matrix-flow-lines lines (nth 1 matrix-ref)))))
+                    #t))
+              #t)
+          (walk (+ i 1)))))
+  (walk 0)
+  (distinct found))
+
+(define (pool-check-file path) (pool-check-text path (read-file path)))
+
+(define (pool-violations)
+  (if public-pool
+      (distinct (apply concat (cons (quote ()) (map pool-check-file (workflow-files workflows-dir)))))
+      (quote ())))
+
+(define (report-pool violations)
+  (if (> (length violations) 0)
+      (begin
+        (eprint-line "runner-policy: FAIL — a trusted job of this PUBLIC repo names a GitHub-hosted x86_64 Linux label, so it never builds on the org pool and its shared nix store.")
+        (eprint-line "")
+        (for-each (lambda (v) (eprint-line (string-append "  " v))) violations)
+        (eprint-line "")
+        (eprint-line "Route a trusted public job to the pool and only a fork head to GitHub-hosted:")
+        (eprint-line "  runs-on: ${{ github.event.repository.private && (vars.PRIVATE_BUILDER_RUNNER || 'pleme-private') || (github.event.pull_request.head.repo.fork && 'ubuntu-latest' || vars.RUNNER_PUBLIC_DEFAULT || 'pleme-public-org') }}")
+        (eprint-line "or call pleme-io/substrate/.github/workflows/runner-resolve.yml and read needs.<job>.outputs.runner.")
+        (eprint-line "A leg the pool cannot take carries the typed waiver on the line above:")
+        (eprint-line "  # runner-policy: allow <reason>")
+        #f)
+      #t))
+
 (define (workflow-files dir)
   (concat (glob (string-append dir "/*.yml")) (glob (string-append dir "/*.yaml"))))
 
@@ -292,9 +381,14 @@
         (print-line (string-format "runner-policy: ok — no private {} repo declares a metered runner, a third-party reusable or a retired cache." sweep-org))
         (exit 0))
       #t)
+  (define pool-ok (report-pool (pool-violations)))
   (if (and (not is-private) (not reusables-as-private))
       (begin
-        (print-line "runner-policy: repo is PUBLIC — GitHub-hosted minutes are free here, nothing to enforce.")
+        (if pool-ok #t (exit 1))
+        (print-line
+          (if public-pool
+              "runner-policy: ok — repo is PUBLIC and every trusted x86_64 Linux job routes to the org pool."
+              "runner-policy: repo is PUBLIC — GitHub-hosted minutes are free here, nothing to enforce."))
         (exit 0))
       #t)
   (define runner-labels
@@ -308,6 +402,7 @@
       #t)
   (define violations
     (distinct (apply concat (cons label-violations (map check-file files)))))
+  (if (and (not pool-ok) (= (length violations) 0)) (exit 1) #t)
   (report violations
           (if is-private
               "runner-policy: FAIL — this repo is PRIVATE and declares metered GitHub-hosted runners, third-party reusables or a retired cache."

@@ -51,6 +51,17 @@ inputs:
     required: false
     default: ""
 
+  public-pool:
+    description: >-
+      Also fail a PUBLIC repo's trusted job that names a GitHub-hosted x86_64
+      Linux label: such a job never reaches the org's self-hosted pool and its
+      shared nix store. Only an arm taken by a fork head or a pull request may
+      name one; an aarch64 or macOS label passes, since the pool has no such
+      runner. Checks every workflow file, the folded runs-on form and every
+      matrix shape, and honours the same typed waiver.
+    required: false
+    default: "false"
+
   known-labels:
     description: "Every self-hosted runner label a pool carries, as words or a JSON array. When set, a runs-on label outside it (and outside the GitHub-hosted images) fails: a job no runner can ever take."
     required: false
@@ -80,6 +91,7 @@ runs:
       with:
         script-file: ${{ steps.src.outputs.script-file }}
       env:
+        PUBLIC_POOL: ${{ inputs.public-pool }}
         SWEEP_ORG: ${{ inputs.sweep-org }}
         KNOWN_LABELS: ${{ inputs.known-labels }}
         GH_TOKEN: ${{ inputs.token != '' && inputs.token || github.token }}
