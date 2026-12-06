@@ -774,8 +774,9 @@
 (define (cargo-publish-rate-limited? log)
   (any-line-matches? (string-split log "\n") cargo-publish-rate-limited-line?))
 
-;; The registry itself failed: cargo's "failed to get a 200 OK response, got
-;; 5xx", or the Heroku error page crates.io serves while it is down. Nothing
+;; The registry itself failed, or the request to it did: cargo's "failed to get
+;; a 200 OK response, got 5xx", the Heroku error page crates.io serves while it
+;; is down, a timeout, or a dropped connection. Nothing
 ;; about the crate is wrong, so the publish is retried after a back-off.
 ;; Before this arm a 503 fell through to 'failed and every dependent of the
 ;; crate was left unpublished (engenho 0.53.139, run 40508058506).
@@ -785,7 +786,18 @@
     (string-contains? line "got 502")
     (string-contains? line "got 503")
     (string-contains? line "got 504")
-    (string-contains? line "<title>Application Error</title>")))
+    (string-contains? line "failed to get a 200 OK response, got 5")
+    (string-contains? line "got 408")
+    (string-contains? line "<title>Application Error</title>")
+    (string-contains? line "Timeout was reached")
+    (string-contains? line "Operation timed out")
+    (string-contains? line "operation timed out")
+    (string-contains? line "timed out waiting for")
+    (string-contains? line "Couldn't connect to server")
+    (string-contains? line "Failure when receiving data from the peer")
+    (string-contains? line "Empty reply from server")
+    (string-contains? line "Connection reset by peer")
+    (string-contains? line "SSL connect error")))
 
 (define (cargo-publish-server-error? log)
   (any-line-matches? (string-split log "\n") cargo-publish-server-error-line?))

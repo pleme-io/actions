@@ -185,6 +185,72 @@
   (assert (equal? (server-error-backoff-secs 0) 30) "first back-off is 30s")
   (assert (equal? (server-error-backoff-secs 40) 300) "back-off is capped at 5 minutes"))
 
+(define crates-io-timeout-log
+  (string-append
+    "   Uploading blue-lang-cli v0.0.282 (/home/runner/work/blue/blue/crates/blue-lang-cli)\n"
+    "error: failed to publish blue-lang-cli v0.0.282 to registry at https://crates.io\n"
+    "\n"
+    "Caused by:\n"
+    "  [28] Timeout was reached (Operation timed out after 30000 milliseconds with 0 bytes received)\n"))
+
+(deftest "a registry timeout or dropped connection is transient, retried, never a permanent failure"
+  (assert
+    (equal?
+      (classify-cargo-publish-outcome-with-siblings crates-io-timeout-log tatara-workspace-members 101)
+      'server-error)
+    "curl [28] timeout on upload => retried")
+  (assert
+    (equal? (classify-cargo-publish-outcome crates-io-timeout-log 101) 'server-error)
+    "the stdlib classifier agrees")
+  (assert
+    (equal?
+      (classify-cargo-publish-outcome-with-siblings
+        "error: failed to get a 200 OK response, got 524"
+        tatara-workspace-members
+        101)
+      'server-error)
+    "any 5xx cargo names => retried")
+  (assert
+    (equal?
+      (classify-cargo-publish-outcome-with-siblings
+        "error: failed to get a 200 OK response, got 408"
+        tatara-workspace-members
+        101)
+      'server-error)
+    "408 Request Timeout => retried")
+  (assert
+    (equal?
+      (classify-cargo-publish-outcome-with-siblings
+        "  [56] Failure when receiving data from the peer"
+        tatara-workspace-members
+        101)
+      'server-error)
+    "a dropped connection => retried")
+  (assert
+    (equal?
+      (classify-cargo-publish-outcome-with-siblings
+        "error: timed out waiting for `blue-lang-cli` to be available in registry `crates-io`"
+        tatara-workspace-members
+        101)
+      'server-error)
+    "an upload that landed but the index lagged => retried, and the retry's registry check finds it")
+  (assert
+    (equal?
+      (classify-cargo-publish-outcome-with-siblings
+        "error: crate version `blue-lang-cli@0.0.282` is already uploaded"
+        tatara-workspace-members
+        101)
+      'already-uploaded)
+    "a version already on crates.io is done, not retried")
+  (assert
+    (equal?
+      (classify-cargo-publish-outcome-with-siblings
+        "error: you do not seem to be an owner of the crate `tear`"
+        tatara-workspace-members
+        101)
+      'conflict)
+    "a real refusal stays a refusal"))
+
 (deftest "requirement-name-on-line: extracts the crate name cargo names"
   (assert
     (equal?
