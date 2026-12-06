@@ -251,6 +251,59 @@
       'conflict)
     "a real refusal stays a refusal"))
 
+(define crates-io-auth-log
+  (string-append
+    "   Uploading blue-lang-cli v0.0.282 (/home/runner/work/blue/blue/crates/blue-lang-cli)\n"
+    "error: failed to publish blue-lang-cli v0.0.282 to registry at https://crates.io\n"
+    "\n"
+    "Caused by:\n"
+    "  the remote server responded with an error (status 403 Forbidden): Unauthorized: the given token was denied\n"))
+
+(deftest "an auth failure is a permanent refusal that names its cause, never a rename"
+  (assert
+    (equal?
+      (classify-cargo-publish-outcome-with-siblings crates-io-auth-log tatara-workspace-members 101)
+      'auth-failed)
+    "a refused token => auth-failed, not the rename arm")
+  (assert
+    (equal? (classify-cargo-publish-outcome crates-io-auth-log 101) 'auth-failed)
+    "the stdlib classifier agrees")
+  (assert
+    (equal?
+      (classify-cargo-publish-outcome-with-siblings
+        "error: Invalid token"
+        tatara-workspace-members
+        101)
+      'auth-failed)
+    "Invalid token => auth-failed")
+  (assert
+    (equal?
+      (classify-cargo-publish-outcome-with-siblings
+        "  the remote server responded with an error (status 401 Unauthorized): authentication failed"
+        tatara-workspace-members
+        101)
+      'auth-failed)
+    "401 => auth-failed")
+  (assert
+    (equal?
+      (classify-cargo-publish-outcome-with-siblings
+        "error: you do not seem to be an owner of the crate `tear`"
+        tatara-workspace-members
+        101)
+      'conflict)
+    "a name owned by someone else stays the rename trigger")
+  (assert
+    (not (cargo-publish-conflict-line? "Unauthorized: the given token was denied"))
+    "auth text is not conflict text")
+  (assert
+    (not (cargo-publish-auth-failed-line? "this crate exists but you don't seem to be an owner"))
+    "conflict text is not auth text")
+  (assert
+    (string-contains?
+      (auth-failure-message "blue-lang-cli" crates-io-auth-log)
+      "Unauthorized: the given token was denied")
+    "the failure names the registry's own line"))
+
 (deftest "requirement-name-on-line: extracts the crate name cargo names"
   (assert
     (equal?

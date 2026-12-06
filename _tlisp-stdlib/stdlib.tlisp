@@ -756,13 +756,27 @@
     ;; crates.io 403 when the name exists under a DIFFERENT owner —
     ;; the canonical rename-to-pleme-io-<name> trigger (was previously
     ;; unrecognized → 'failed, e.g. the `tear` crate 2026-07-17).
-    (string-contains? line "seem to be an owner")
-    (string-contains? line "Unauthorized")
-    (string-contains? line "denied")
-    (string-contains? line "Invalid token")))
+    (string-contains? line "seem to be an owner")))
 
 (define (cargo-publish-conflict? log)
   (any-line-matches? (string-split log "\n") cargo-publish-conflict-line?))
+
+(define (cargo-publish-auth-failed-line? line)
+  (and
+    (not (cargo-publish-conflict-line? line))
+    (or
+      (string-contains? line "Unauthorized")
+      (string-contains? line "denied")
+      (string-contains? line "Invalid token")
+      (string-contains? line "invalid token")
+      (string-contains? line "status 401")
+      (string-contains? line "authentication failed")
+      (string-contains? line "no token found")
+      (string-contains? line "token does not have the required")
+      (string-contains? line "does not match the format used by crates.io"))))
+
+(define (cargo-publish-auth-failed? log)
+  (any-line-matches? (string-split log "\n") cargo-publish-auth-failed-line?))
 
 (define (cargo-publish-rate-limited-line? line)
   (or
@@ -819,7 +833,8 @@
 ;; reports as already-uploaded (the more specific outcome). Returns:
 ;;   'published         — exit 0 (caller passes status separately)
 ;;   'already-uploaded  — same (name, version) already on registry
-;;   'conflict          — name owned by someone else / 401 / 403
+;;   'auth-failed       — the token was refused; permanent, never a rename
+;;   'conflict          — name owned by someone else
 ;;   'rate-limited      — 429, back off and retry
 ;;   'server-error      — the registry answered 5xx; back off and retry
 ;;   'dep-missing       — workspace dep not yet on registry; defer
@@ -828,6 +843,7 @@
   (cond
     ((= status 0) 'published)
     ((cargo-publish-already-uploaded? log) 'already-uploaded)
+    ((cargo-publish-auth-failed? log) 'auth-failed)
     ((cargo-publish-conflict? log) 'conflict)
     ((cargo-publish-rate-limited? log) 'rate-limited)
     ((cargo-publish-server-error? log) 'server-error)

@@ -599,7 +599,7 @@
 ;;
 ;; Returns one of:
 ;;   'published   'already-uploaded   'dep-missing   'rate-limited
-;;   'server-error   'conflict    'failed
+;;   'server-error   'auth-failed   'conflict    'failed
 (define (classify-cargo-publish-outcome-with-siblings log members code)
   (cond
     ((= code 0) 'published)
@@ -607,8 +607,17 @@
     ((sibling-dep-missing? log members) 'dep-missing)
     ((cargo-publish-rate-limited? log) 'rate-limited)
     ((cargo-publish-server-error? log) 'server-error)
+    ((cargo-publish-auth-failed? log) 'auth-failed)
     ((cargo-publish-conflict? log) 'conflict)
     (else 'failed)))
+
+(define (auth-failure-message name log)
+  (string-append
+    "crates.io refused the token publishing '"
+    name
+    "' (permanent; the crate is not renamed): "
+    (string-trim
+      (first-matching-line (string-split log "\n") cargo-publish-auth-failed-line?))))
 
 ;; -------------------------------------------------------------- ;;
 ;; Topological publish order                                       ;;
@@ -818,6 +827,9 @@
                     "' and the job budget is spent — parking it; it resumes "
                     "on the next run of this workflow"))
                 (list "wait" name))))
+          ((equal? outcome 'auth-failed)
+            (log-error (auth-failure-message name log))
+            (list "fail" name))
           ((equal? outcome 'conflict)
             (log-info (string-append "name conflict on '" name "', renaming"))
             (cond
