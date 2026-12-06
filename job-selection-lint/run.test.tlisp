@@ -81,9 +81,48 @@
   ;; context lookup and reported "context path not declared: contains" — and had
   ;; a case declared a key of that name, it would have evaluated the call AS
   ;; that value and been confidently wrong.
-  (let ((r (jsl:eval "contains(github.ref, 'main')" (list (list "contains" "true")))))
+  (let ((r (jsl:eval "startsWith(github.ref, 'main')" (list (list "startsWith" "true") (list "github.ref" "main")))))
     (assert (equal? (car r) "error") "refused even when a key shadows the name")
     (assert (string-contains? (nth 1 r) "unsupported expression function") "says why")))
+
+(define ci-gate-if "vars.PLEME_CI == 'on' || contains(fromJSON(vars.PLEME_CI_ON || '[]'), github.workflow)")
+
+(define (ci-ctx ci on)
+  (list (list "vars.PLEME_CI" ci) (list "vars.PLEME_CI_ON" on) (list "github.workflow" "build")))
+
+(deftest "the PLEME_CI gate runs only when on or allowlisted, and unset means off"
+  (assert (equal? (jsl:eval ci-gate-if (ci-ctx "on" "")) "true") "on runs")
+  (assert (equal? (jsl:eval ci-gate-if (ci-ctx "" "")) "false") "unset is off")
+  (assert (equal? (jsl:eval ci-gate-if (ci-ctx "off" "")) "false") "off is off")
+  (assert (equal? (jsl:eval ci-gate-if (ci-ctx "off" "[\"lint\",\"Build\"]")) "true") "allowlisted, case-insensitively, runs")
+  (assert (equal? (jsl:eval ci-gate-if (ci-ctx "off" "[\"lint\"]")) "false") "another workflow allowlisted does not"))
+
+(deftest "|| and && yield an operand, as GitHub does"
+  (assert (equal? (jsl:eval "a || 'd'" (list (list "a" ""))) "d") "|| falls through an empty value")
+  (assert (equal? (jsl:eval "a || 'd'" (list (list "a" "x"))) "x") "|| keeps a set value")
+  (assert (equal? (jsl:eval "a && 'd'" (list (list "a" ""))) "") "&& keeps a falsy left side"))
+
+(deftest "contains reads a string as a substring and refuses a bad call"
+  (assert (equal? (jsl:eval "contains(a, 'MAIN')" (list (list "a" "refs/heads/main"))) "true") "substring, case-insensitive")
+  (assert (equal? (car (jsl:eval "fromJSON(a)" (list (list "a" "{nope")))) "error") "not JSON is refused")
+  (assert (equal? (car (jsl:eval "contains(a)" (list (list "a" "x")))) "error") "one argument is refused"))
+
+(define ci-jobs
+  (list
+    (list "root" ci-gate-if (list))
+    (list "child" "inputs.x == 'true'" (list "root"))))
+
+(deftest "the switch pass holds a gated workflow off when unset and back on when allowlisted"
+  (let ((ctx (concat (list (list "inputs.x" "true")) jsl:switch-on)))
+    (assert (equal? (nth 0 (jsl:selected ci-jobs ctx)) (list "root" "child")) "on selects both")
+    (assert (null? (jsl:switch-findings ci-jobs ctx (list "root" "child"))) "a gated workflow has no switch finding")))
+
+(deftest "the switch pass names a job that runs while PLEME_CI is unset"
+  (let* ((jobs (list (list "root" ci-gate-if (list)) (list "loose" "" (list))))
+         (ctx jsl:switch-on)
+         (f (jsl:switch-findings jobs ctx (nth 0 (jsl:selected jobs ctx)))))
+    (assert (= (length f) 1) "one finding")
+    (assert (string-contains? (car f) "'loose' ran while PLEME_CI is unset") "names the loose job")))
 
 (deftest "an operator outside the grammar is refused, not silently dropped"
   ;; The tokenizer returned only what MATCHED, so a character no alternative

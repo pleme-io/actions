@@ -35,6 +35,7 @@ Three testing layers exist for GitHub Actions and the fleet was running two:
 | `RAN` | a job the table expects to skip that selected |
 | `STALE` | the table names a job the workflow does not have — an assertion about nothing, reading as if it asserts something |
 | `EVAL` | the condition uses a construct outside the supported subset |
+| `SWITCH` | a workflow that reads `vars.PLEME_CI` runs a job while the variable is unset, or selects other jobs with the workflow in `PLEME_CI_ON` than with CI on |
 
 Jobs no case mentions are reported as **unasserted** without failing. Silence
 about a job is not a claim about it.
@@ -75,7 +76,11 @@ rust-auto-release `bump` (`!cancelled() && (…test passed or was waived…)`) r
 past a skipped `test` on GitHub, so it carried a no-op `always() &&` for this
 linter alone.
 
-**Refused, deliberately:** `contains()`, `startsWith()`, `fromJSON()`, `hashFiles()`
+**Modelled calls:** `contains(list-or-string, value)` (case-insensitive, as GitHub) and `fromJSON(string)`, enough for the fleet CI switch. `||` and `&&` yield an operand, as GitHub does, so `vars.X || '[]'` is the fallback.
+
+**The CI switch.** A row that does not name `vars.PLEME_CI`, `vars.PLEME_CI_ON` or `github.workflow` reads them as CI on (`on`, empty, `caller`). For a workflow that reads `vars.PLEME_CI`, every row is also run with the variable unset (no job may select) and unset with `["caller"]` in `PLEME_CI_ON` (the on selection again).
+
+**Refused, deliberately:** `startsWith()`, `hashFiles()`
 and every other function. They are an error naming the construct, never a
 guess — including when a case declares a context key of the same name, which
 would otherwise evaluate the call as that value and be confidently wrong.

@@ -23,8 +23,9 @@
 ;; release, and it looks identical to a healthy one from the outside.
 ;;
 ;; IT REFUSES RATHER THAN GUESSES. The supported expression subset is literals,
-;; context paths, the four status functions, ! && || == !=, and parentheses.
-;; Anything else — contains(), fromJSON(), startsWith() — is an ERROR naming the
+;; context paths, the four status functions, contains() and fromJSON(),
+;; ! && || == !=, and parentheses.
+;; Anything else — startsWith(), hashFiles() — is an ERROR naming the
 ;; construct, never a silently-wrong verdict. A test oracle that quietly
 ;; mis-evaluates is worse than no oracle, because it is believed.
 
@@ -78,7 +79,50 @@
 ;; Precedence, loosest first: || , && , == / != , unary ! , primary.
 
 (define (jsl:err msg) (list "error" msg (list)))
-(define (jsl:err? r) (equal? (car r) "error"))
+(define (jsl:err? r) (and (list? r) (not (null? r)) (equal? (car r) "error")))
+
+(define jsl:arg-fns (list "contains" "fromJSON"))
+
+(define (jsl:args ts ctx acc)
+  (let ((a (jsl:or-expr ts ctx)))
+    (cond
+      ((jsl:err? a) a)
+      ((null? (nth 1 a)) (jsl:err "unbalanced parentheses in a call"))
+      ((equal? (car (nth 1 a)) ",") (jsl:args (cdr (nth 1 a)) ctx (concat acc (list (car a)))))
+      ((equal? (car (nth 1 a)) ")") (list (concat acc (list (car a))) (cdr (nth 1 a))))
+      (else (jsl:err (string-append "unexpected `" (car (nth 1 a)) "` in a call"))))))
+
+(define (jsl:fold v) (cond ((string? v) (string-lowercase v)) (else v)))
+
+(define (jsl:scalar v)
+  (cond
+    ((string? v) v)
+    ((list? v) v)
+    ((equal? v #t) "true")
+    ((equal? v #f) "false")
+    ((nil? v) "")
+    (else (string-format "{}" v))))
+
+(define (jsl:call name args rest)
+  (cond
+    ((equal? name "fromJSON")
+      (cond
+        ((not (= (length args) 1)) (jsl:err "fromJSON takes one argument"))
+        ((not (string? (car args))) (jsl:err "fromJSON of a value that is not a string"))
+        (else
+          (let ((v (try (list "ok" (json-parse (car args))) (catch (e) (list "bad")))))
+            (cond
+              ((equal? (car v) "bad") (jsl:err (string-append "fromJSON: not JSON: " (car args))))
+              (else (list (jsl:scalar (nth 1 v)) rest)))))))
+    ((equal? name "contains")
+      (cond
+        ((not (= (length args) 2)) (jsl:err "contains takes two arguments"))
+        ((list? (car args))
+          (list (jsl:bool->s (any? (lambda (x) (equal? (jsl:fold (jsl:scalar x)) (jsl:fold (nth 1 args)))) (car args))) rest))
+        ((and (string? (car args)) (string? (nth 1 args)))
+          (list (jsl:bool->s (string-contains? (jsl:fold (car args)) (jsl:fold (nth 1 args)))) rest))
+        (else (jsl:err "contains of a value that is neither a list nor a string"))))
+    (else (jsl:err (string-append "unsupported expression function: " name)))))
 
 (define (jsl:primary ts ctx)
   (cond
@@ -119,6 +163,11 @@
     ;; which is a misleading error at best; and had a case happened to declare
     ;; a key of that name it would have evaluated the call as that value and
     ;; been confidently WRONG. Refusing on the shape closes both.
+    ((and (not (null? (cdr ts))) (equal? (car (cdr ts)) "(") (jsl:member? jsl:arg-fns (car ts)))
+      (let ((args (jsl:args (cdr (cdr ts)) ctx (list))))
+        (cond
+          ((jsl:err? args) args)
+          (else (jsl:call (car ts) (car args) (nth 1 args))))))
     ((and (not (null? (cdr ts))) (equal? (car (cdr ts)) "("))
       (jsl:err (string-append "unsupported expression function: " (car ts)
                  "(…) — this linter evaluates a deliberate subset and will not guess at the rest")))
@@ -163,7 +212,7 @@
         (let ((r (jsl:and-expr (cdr (nth 1 l)) ctx)))
           (cond
             ((jsl:err? r) r)
-            (else (list (jsl:bool->s (and (jsl:truthy? (car l)) (jsl:truthy? (car r)))) (nth 1 r))))))
+            (else (list (cond ((jsl:truthy? (car l)) (car r)) (else (car l))) (nth 1 r))))))
       (else l))))
 
 (define (jsl:or-expr ts ctx)
@@ -174,7 +223,7 @@
         (let ((r (jsl:or-expr (cdr (nth 1 l)) ctx)))
           (cond
             ((jsl:err? r) r)
-            (else (list (jsl:bool->s (or (jsl:truthy? (car l)) (jsl:truthy? (car r)))) (nth 1 r))))))
+            (else (list (cond ((jsl:truthy? (car l)) (car l)) (else (car r))) (nth 1 r))))))
       (else l))))
 
 ;; -> "true" | "false" | ("error" msg)
@@ -400,11 +449,44 @@
 ;; ── checking one workflow/table pair ───────────────────────────────────────
 ;; Returns the violation count; logs every finding as it goes.
 
+(define jsl:switch-on
+  (list
+    (list "vars.PLEME_CI" "on")
+    (list "vars.PLEME_CI_ON" "")
+    (list "github.workflow" "caller")))
+
+(define jsl:switch-unset
+  (list
+    (list "vars.PLEME_CI" "")
+    (list "vars.PLEME_CI_ON" "")))
+
+(define jsl:switch-allowed
+  (list
+    (list "vars.PLEME_CI" "")
+    (list "vars.PLEME_CI_ON" "[\"caller\"]")
+    (list "github.workflow" "caller")))
+
+(define (jsl:switched? wf) (string-contains? (read-file wf) "vars.PLEME_CI"))
+
+(define (jsl:switch-findings jobs ctx sel)
+  (let*
+    ((off (nth 0 (jsl:selected jobs (concat jsl:switch-unset ctx))))
+      (allowed (nth 0 (jsl:selected jobs (concat jsl:switch-allowed ctx)))))
+    (concat
+      (map (fn (j) (string-append "'" j "' ran while PLEME_CI is unset")) off)
+      (cond
+        ((equal? allowed sel) (list))
+        (else
+          (list
+            (string-append "with PLEME_CI unset and the workflow in PLEME_CI_ON, selected "
+              (string-format "{}" allowed) ", not " (string-format "{}" sel))))))))
+
 (define (jsl:check-pair wf cases-file)
   (let*
     ((jobs (jsl:jobs wf))
       (rows (jsl:rows (read-file cases-file)))
       (job-ids (map jsl:j-id jobs))
+      (switched (jsl:switched? wf))
       (label (last (string-split wf "/"))))
 
     (cond
@@ -421,7 +503,7 @@
                (fn (row)
                  (let*
                    ((name (jsl:col row 0))
-                     (ctx (jsl:ctx-of (jsl:col row 1)))
+                     (ctx (concat (jsl:ctx-of (jsl:col row 1)) jsl:switch-on))
                      (want-run (jsl:csv (jsl:col row 2)))
                      (want-skip (jsl:csv (jsl:col row 3)))
                      (r (jsl:selected jobs ctx))
@@ -429,7 +511,10 @@
                    (list name sel (nth 1 r)
                      (jsl:minus (concat want-run want-skip) job-ids)
                      (jsl:minus want-run sel)
-                     (filter (fn (j) (jsl:member? sel j)) want-skip))))
+                     (filter (fn (j) (jsl:member? sel j)) want-skip)
+                     (cond
+                       ((and switched (null? (nth 1 r))) (jsl:switch-findings jobs ctx sel))
+                       (else (list))))))
                rows))
             (all-selected (distinct (flatten (map (fn (r) (nth 1 r)) results))))
             (never (jsl:minus job-ids all-selected))
@@ -445,6 +530,7 @@
                 (map (fn (u) (log-error (string-append "  STALE    " label "/" n ": '" u "' is not a job in this workflow"))) (nth 3 r))
                 (map (fn (m) (log-error (string-append "  NOT-RUN  " label "/" n ": '" m "' was expected to run and did not"))) (nth 4 r))
                 (map (fn (x) (log-error (string-append "  RAN      " label "/" n ": '" x "' was expected to skip and ran"))) (nth 5 r))
+                (map (fn (s) (log-error (string-append "  SWITCH   " label "/" n ": " s))) (nth 6 r))
                 #f))
             results)
 
@@ -468,7 +554,8 @@
                  (+ (length (flatten (map (fn (r) (nth 3 r)) results)))
                    (+ (length (flatten (map (fn (r) (nth 4 r)) results)))
                      (+ (length (flatten (map (fn (r) (nth 5 r)) results)))
-                       (length never)))))))
+                       (+ (length (flatten (map (fn (r) (nth 6 r)) results)))
+                         (length never))))))))
             (log-info (string-append "  " label ": " (string-format "{}" (length job-ids)) " job(s), "
                         (string-format "{}" (length rows)) " case(s), "
                         (string-format "{}" total) " violation(s)"))
