@@ -26,7 +26,7 @@
     (else (list "error" "" "" (string-append "source must be app, pat or none, got " source)))))
 
 (define (with-minted source v minted now-s)
-  (if (and (equal? source "app") (equal? (car v) "none") (not (equal? minted "")))
+  (if (and (equal? source "app") (not (equal? (car v) "error")) (not (equal? minted "")))
     (list "app" minted (string-format "{}" (+ now-s 3600)) "")
     v))
 

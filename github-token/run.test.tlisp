@@ -43,8 +43,13 @@
   (let ((none (resolve "app" "" "" (files-of host) (reader-of host) 1000 600)))
     (assert (equal? (with-minted "app" none "ghs_job" 1000) (list "app" "ghs_job" "4600" "")) "minted")))
 
-(deftest "a host-minted token outranks a job-minted one"
-  (assert (equal? (car (cdr (with-minted "app" (app 1000) "ghs_job" 1000))) "ghs_abc") "host first"))
+(deftest "a job-minted token from an explicit App outranks the host-minted one"
+  (assert (equal? (with-minted "app" (app 1000) "ghs_job" 1000) (list "app" "ghs_job" "4600" "")) "explicit App first"))
+
+(deftest "the mint step runs where the host mints a token too"
+  (let ((yml (read-file "github-token/action.yml")))
+    (assert (string-contains? yml "inputs.app-private-key != ''") "mint is gated on the explicit App")
+    (assert (not (string-contains? yml "env.GITHUB_APP_TOKEN_DIR == ''")) "mint is not gated on the runner's token dir")))
 
 (deftest "a job-minted token never overrides pat, none or an error"
   (assert (equal? (with-minted "pat" (list "pat" "p" "" "") "ghs_job" 1000) (list "pat" "p" "" "")) "pat")
