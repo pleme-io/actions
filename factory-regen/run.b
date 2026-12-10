@@ -51,7 +51,7 @@ end
 @doc """
 spec_url: the GitHub blob of one spec revision. A revision is the git blob sha of the spec file, the name tend, eco and the snapshots use, so one content has one name whichever commit carried it.
 
-    spec_url("akeylesslabs/akeyless-go", "70bb") #=> "https://api.github.com/repos/akeylesslabs/akeyless-go/git/blobs/70bb"
+    spec_url("example-org/example-api", "70bb") #=> "https://api.github.com/repos/example-org/example-api/git/blobs/70bb"
 """
 def spec_url(repo, sha)
   "https://api.github.com/repos/#{repo}/git/blobs/#{sha}"
@@ -351,6 +351,7 @@ def receipt_doc(r, repo, outcome, commit)
     ),
     "gates" => map((g) -> {"name" => g[:name], "ok" => g[:ok]}, r[:gates]),
     "failed_gate" => r[:failed],
+    "seams" => r[:seams] or [],
     "outcome" => outcome,
     "commit" => commit,
     "run_url" => r[:run_url]
@@ -446,6 +447,68 @@ def overlay(src, sha, spec_text, dir)
   end
 end
 
+@doc """
+seam_paths: the consumer-owned paths a regeneration must leave as they are, without blanks or duplicates.
+
+    seam_paths(["src/auth.rs", "", "flake.nix", "src/auth.rs"]) #=> ["src/auth.rs", "flake.nix"]
+"""
+def seam_paths(lines)
+  reduce(
+    fn(acc, l)
+      p = trim(l)
+      if p == "" or member?(p, acc)
+        acc
+      else
+        append(acc, [p])
+      end
+    end,
+    [],
+    lines or []
+  )
+end
+
+@doc """
+kept_seams?: restore every seam to HEAD (a path HEAD lacks is removed) in the work tree at dir, and whether they are then byte-identical to HEAD.
+
+    kept_seams?("/no/such/dir", []) #=> true
+"""
+def kept_seams?(dir, lines)
+  paths = seam_paths(lines)
+  if paths == []
+    true
+  else
+    map(
+      fn(p)
+        restored = get(
+          run(
+            [
+              "git",
+              "-C",
+              dir,
+              "restore",
+              "--source=HEAD",
+              "--staged",
+              "--worktree",
+              "--",
+              p
+            ]
+          ),
+          :ok
+        )
+        if not restored
+          run(["git", "-C", dir, "clean", "-fdq", "--", p])
+        end
+      end,
+      paths
+    )
+    trim(
+      stdout_of(
+        exec_capture("git", "-C", dir, "status", "--porcelain", "--", *paths)
+      )
+    ) == ""
+  end
+end
+
 def gated(gates)
   map(
     (g) -> assoc(g, :ok, run(["nix", "build", "--no-link", g[:ref]])[:ok]),
@@ -484,12 +547,14 @@ end
 def main()
   sha = input("spec-sha")
   release = input("release")
-  spec_repo = input_or("spec-repo", "akeylesslabs/akeyless-go")
+  spec_repo = input("spec-repo")
   dir = getenv("RUNNER_TEMP", "/tmp")
   lock_file = input_or("lock-file", "iac-forge.lock")
   source_input = input("source-input")
   spec = if sha.nil?
     {file: "", text: nil}
+  elsif spec_repo.nil?
+    fail("factory-regen: spec-repo is required with spec-sha: the spec repository, owner/name")
   else
     fetch_spec(spec_repo, sha, dir)
   end
@@ -533,10 +598,14 @@ def main()
     fail(cmds[:refused])
   end
   commanded = generated and every?((argv) -> run(argv)[:ok], cmds[:argvs])
+  seams = input_lines("seams")
+  kept = commanded and kept_seams?(".", seams)
   stage = if not generated
     "generate"
   elsif not commanded
     "commands"
+  elsif not kept
+    "seams"
   end
   system = trim(
     must(
@@ -573,6 +642,7 @@ def main()
     lock_file:,
     gates:,
     failed:,
+    seams: seam_paths(seams),
     run_url: "#{getenv("GITHUB_SERVER_URL", "https://github.com")}/#{getenv("GITHUB_REPOSITORY", "")}/actions/runs/#{getenv("GITHUB_RUN_ID", "")}"
   }
   outcome = outcome_of(changed, failed)
@@ -700,9 +770,9 @@ test "the receipt names the generator, each lock row and each gate, and an absen
   r = {
     sha: "b7900829ed2e133c",
     release: "v5.0.42",
-    spec_repo: "akeylesslabs/akeyless-go",
+    spec_repo: "example-org/example-api",
     source: "locked",
-    source_input: "akeyless-terraform-resources",
+    source_input: "example-spec-source",
     lock:,
     lock_file: "iac-forge.lock",
     gates: [
@@ -786,4 +856,28 @@ test "every check, the default package and each extra ref is a gate, and the fir
   ) == "a"
   assert outcome_of(false, "a") == "red"
   assert outcome_of(true, nil) == "landed"
+end
+
+test "a seam stays byte-identical through a regeneration, and an undeclared hand-owned file does not"
+  dir = path_join(getenv("TMPDIR", "/tmp"), "factory-regen-seam-test")
+  rm_rf(dir)
+  mkdir_p(path_join(dir, "src"))
+  g = ["git", "-C", dir, "-c", "user.name=t", "-c", "user.email=t@t"]
+  run(["git", "init", "-q", dir])
+  write_file(path_join(dir, "src/auth.rs"), unlines(["hand-owned hardening"]))
+  write_file(path_join(dir, "src/api.rs"), unlines(["generated v1"]))
+  run(append(g, %w[add -A]))
+  run(append(g, %w[commit -q -m base]))
+  write_file(path_join(dir, "src/auth.rs"), unlines(["generator scaffold"]))
+  write_file(path_join(dir, "src/api.rs"), unlines(["generated v2"]))
+  write_file(path_join(dir, "module.nix"), unlines(["generator extra"]))
+  assert kept_seams?(dir, ["src/api.rs"])
+  assert read_file(path_join(dir, "src/auth.rs")) ==
+    unlines(["generator scaffold"])
+  assert kept_seams?(dir, %w[src/auth.rs module.nix])
+  assert read_file(path_join(dir, "src/auth.rs")) ==
+    unlines(["hand-owned hardening"])
+  assert not is_file?(path_join(dir, "module.nix"))
+  assert read_file(path_join(dir, "src/api.rs")) == unlines(["generated v1"])
+  rm_rf(dir)
 end
