@@ -34,6 +34,10 @@ inputs:
     description: "packages permission the job-minted token requests: read or write."
     required: false
     default: "read"
+  app-permission-pull-requests:
+    description: "pull_requests permission the job-minted token requests: read or write. Empty (the default) requests none."
+    required: false
+    default: ""
   min-remaining-seconds:
     description: "A host token expiring sooner than this is not presented."
     required: false
@@ -68,6 +72,7 @@ runs:
         owner: ${{ github.repository_owner }}
         permission-contents: ${{ inputs.app-permission-contents }}
         permission-packages: ${{ inputs.app-permission-packages }}
+        permission-pull-requests: ${{ inputs.app-permission-pull-requests }}
         permission-metadata: read
     - id: src
       shell: bash

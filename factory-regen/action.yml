@@ -1,0 +1,109 @@
+name: 'pleme-io · factory-regen'
+description: >-
+  Regenerate one integration from one revision of an API spec and describe it
+  for a pull request. Fetches the spec at spec-sha, updates the flake input
+  that carries spec snapshots (generating against an overlay of it when it
+  does not hold this revision yet), runs the flake app named by generate and
+  any argv commands, builds each verify ref, and writes a pull request body
+  carrying the spec revision, the release, the spec source and the GS v1 lock
+  receipt with each verify verdict. It never commits, pushes or merges.
+branding: { icon: 'refresh-ccw', color: 'blue' }
+
+inputs:
+  spec-sha:
+    description: 'The spec repository commit to regenerate from. Empty regenerates from what the flake already locks.'
+    required: false
+    default: ''
+  release:
+    description: 'The API release this revision belongs to, recorded in the body.'
+    required: false
+    default: ''
+  spec-repo:
+    description: 'The spec repository, owner/name.'
+    required: false
+    default: 'akeylesslabs/akeyless-go'
+  spec-path:
+    description: 'The spec file inside the spec repository.'
+    required: false
+    default: 'api/openapi.yaml'
+  source-input:
+    description: 'The flake input that carries the spec snapshots and forge-gen.toml (an iac-forge-cli surface repo). Empty for a repo whose generator reads the spec directly.'
+    required: false
+    default: ''
+  source-ref:
+    description: 'A flake ref fetched as @SOURCE@ when source-input is empty, e.g. github:pleme-io/akeyless-terraform-resources.'
+    required: false
+    default: ''
+  generate:
+    description: 'The flake app that regenerates the repository, run as nix run .#<generate>. Empty runs none.'
+    required: false
+    default: ''
+  commands:
+    description: 'A JSON array of argv arrays run after generate, in order, never through a shell. Placeholders: @SPEC_SHA@, @RELEASE@, @SPEC_FILE@ (the fetched spec), @SOURCE@ (the spec source path).'
+    required: false
+    default: ''
+  verify:
+    description: 'Flake refs built after regeneration, one per line; each verdict goes in the body.'
+    required: false
+    default: ''
+  lock-file:
+    description: 'The GS v1 generation lock read for the receipt.'
+    required: false
+    default: 'iac-forge.lock'
+  blue:
+    description: 'The blue flake blue-setup installs when blue is not on PATH.'
+    required: false
+    default: 'github:pleme-io/blue'
+  github-token:
+    description: 'Passed to blue-setup for private flakes.'
+    required: false
+    default: ''
+
+outputs:
+  changed:
+    description: '"true" when the work tree changed.'
+    value: ${{ steps.run.outputs.changed }}
+  branch:
+    description: 'The branch for this revision: factory/regen/<first 12 of spec-sha>.'
+    value: ${{ steps.run.outputs.branch }}
+  title:
+    description: 'The pull request title.'
+    value: ${{ steps.run.outputs.title }}
+  body-path:
+    description: 'The pull request body file.'
+    value: ${{ steps.run.outputs.body-path }}
+  source:
+    description: 'locked | overlay | none: where the spec came from.'
+    value: ${{ steps.run.outputs.source }}
+  verified:
+    description: '"true" when every verify ref built.'
+    value: ${{ steps.run.outputs.verified }}
+  spec-short:
+    description: 'The first 12 characters of spec-sha, or head.'
+    value: ${{ steps.run.outputs.spec-short }}
+
+runs:
+  using: composite
+  steps:
+    - id: has
+      shell: bash
+      run: if command -v blue >/dev/null; then echo "found=true" >> "$GITHUB_OUTPUT"; fi
+    - if: steps.has.outputs.found != 'true'
+      uses: pleme-io/actions/blue-setup@main
+      with:
+        blue: ${{ inputs.blue }}
+        github-token: ${{ inputs.github-token }}
+    - id: run
+      shell: bash
+      env:
+        INPUT_SPEC_SHA: ${{ inputs.spec-sha }}
+        INPUT_RELEASE: ${{ inputs.release }}
+        INPUT_SPEC_REPO: ${{ inputs.spec-repo }}
+        INPUT_SPEC_PATH: ${{ inputs.spec-path }}
+        INPUT_SOURCE_INPUT: ${{ inputs.source-input }}
+        INPUT_SOURCE_REF: ${{ inputs.source-ref }}
+        INPUT_GENERATE: ${{ inputs.generate }}
+        INPUT_COMMANDS: ${{ inputs.commands }}
+        INPUT_VERIFY: ${{ inputs.verify }}
+        INPUT_LOCK_FILE: ${{ inputs.lock-file }}
+      run: blue run "${{ github.action_path }}/run.b"

@@ -1,0 +1,577 @@
+@moduledoc """
+factory-regen — regenerate one integration from one API spec revision and
+describe the result for a pull request.
+
+The spec revision is a commit of the spec repository. When the flake input that
+carries the spec snapshots (`source-input`) does not hold this revision yet, the
+step builds an overlay of that input with the revision added and generates
+against it, so the diff is the real one; the body then says the source is
+pending. Every command is argv, never a shell string. The step writes the
+pull request body to a file and sets `changed`; the caller opens the pull
+request and never merges it.
+"""
+
+use("deeta", [:json_at])
+
+use("koutei", %i[annotate fail input input_lines input_or mark output summary])
+
+use("moji", %i[after_first before_first take_chars trim])
+
+use("retsu", [:first])
+
+use("shisutemu", %i[status_of stderr_of stdout_of])
+
+SHELLS = %w[sh bash zsh dash ksh fish csh tcsh]
+
+PLACEHOLDERS = %w[@SPEC_SHA@ @RELEASE@ @SPEC_FILE@ @SOURCE@]
+
+@doc """
+short: the twelve-character name of a spec revision, or head when there is none.
+
+    short("b7900829ed2e133cecba47fb5bc5a4226f8d5695") #=> "b7900829ed2e"
+    short(nil) #=> "head"
+"""
+def short(sha)
+  if sha.nil? or sha == ""
+    "head"
+  else
+    take_chars(sha, 12)
+  end
+end
+
+@doc """
+snapshot_of: the path a spec revision takes inside the spec source.
+
+    snapshot_of("b7900829ed2e133c") #=> "specs/b7900829ed2e.yaml"
+"""
+def snapshot_of(sha)
+  "specs/#{short(sha)}.yaml"
+end
+
+@doc """
+spec_url: the raw URL of the spec file at one revision of the spec repository.
+
+    spec_url("akeylesslabs/akeyless-go", "abc", "api/openapi.yaml") #=> "https://raw.githubusercontent.com/akeylesslabs/akeyless-go/abc/api/openapi.yaml"
+"""
+def spec_url(repo, sha, path)
+  "https://raw.githubusercontent.com/#{repo}/#{sha}/#{path}"
+end
+
+@doc """
+branch_of: the branch a regeneration of one spec revision is pushed to.
+
+    branch_of("b7900829ed2e133c") #=> "factory/regen/b7900829ed2e"
+"""
+def branch_of(sha)
+  "factory/regen/#{short(sha)}"
+end
+
+@doc """
+spec_path_in: the spec.path a forge-gen manifest names, or nil when it names none.
+
+    spec_path_in("[iac]") #=> nil
+"""
+def spec_path_in(text)
+  walk = reduce(
+    fn(acc, raw)
+      line = trim(raw)
+      if acc[:found] != nil
+        acc
+      elsif starts_with?(line, "[")
+        {in_spec: line == "[spec]", found: nil}
+      elsif acc[:in_spec] and starts_with?(line, "path")
+        {in_spec: true, found: before_first(after_first(line, "\""), "\"")}
+      else
+        acc
+      end
+    end,
+    {in_spec: false, found: nil},
+    split(text or "", unlines([""]))
+  )
+  walk[:found]
+end
+
+@doc """
+retarget: the manifest with its spec path moved to another snapshot, or nil when the old path is not quoted in it.
+"""
+def retarget(text, old, new)
+  quoted = "\"#{old}\""
+  if contains?(text, quoted)
+    replace(text, quoted, "\"#{new}\"")
+  end
+end
+
+@doc """
+placeheld: one argument with every placeholder replaced by its value in ctx.
+
+    placeheld("--spec=@SPEC_FILE@", {"@SPEC_FILE@" => "/t/s.yaml"}) #=> "--spec=/t/s.yaml"
+"""
+def placeheld(arg, ctx)
+  reduce((s, p) -> replace(s, p, to_s(get(ctx, p) or "")), arg, PLACEHOLDERS)
+end
+
+@doc """
+commands_of: the commands a JSON array of argv arrays names, each with its placeholders filled; a refusal when it is not one or a program is a shell.
+
+    commands_of("", {})[:argvs] #=> []
+"""
+def commands_of(text, ctx)
+  doc = if text.nil? or trim(text) == ""
+    []
+  else
+    json_read(text) rescue nil
+  end
+  if not list?(doc) or not every?((c) -> list?(c) and length(c) > 0, doc)
+    {
+      refused: "factory-regen: commands must be a JSON array of non-empty argv arrays",
+      argvs: []
+    }
+  else
+    shells = filter((c) -> member?(path_basename(to_s(first(c))), SHELLS), doc)
+    if shells != []
+      {
+        refused: "factory-regen: #{first(first(shells))} is a shell; pass the program itself as argv",
+        argvs: []
+      }
+    else
+      {
+        refused: nil,
+        argvs: map((c) -> map((a) -> placeheld(to_s(a), ctx), c), doc)
+      }
+    end
+  end
+end
+
+@doc """
+lock_rows: each row of a GS v1 generation lock as backend, spec name, spec blake3 and output hash; none when the lock is not one.
+
+    lock_rows({"rows" => [{"backend" => "crossplane", "spec" => {"name" => "a.yaml", "blake3" => "b"}, "output" => "o"}]}) #=> [{backend: "crossplane", spec: "a.yaml", blake3: "b", output: "o"}]
+    lock_rows(nil) #=> []
+"""
+def lock_rows(doc)
+  rows = if map?(doc)
+    doc["rows"]
+  end
+  if list?(rows)
+    map(
+      fn(r)
+        {
+          backend: json_at(r, "backend"),
+          spec: json_at(r, "spec.name"),
+          blake3: json_at(r, "spec.blake3"),
+          output: json_at(r, "output")
+        }
+      end,
+      rows
+    )
+  else
+    []
+  end
+end
+
+@doc """
+generator_of: the generator a GS v1 lock names, as name@version, or nil.
+
+    generator_of({"generator" => {"name" => "iac-forge", "version" => "0.2.5"}}) #=> "iac-forge@0.2.5"
+"""
+def generator_of(doc)
+  if map?(doc) and map?(doc["generator"])
+    "#{doc["generator"]["name"]}@#{doc["generator"]["version"]}"
+  end
+end
+
+@doc """
+title_of: the pull request title for a regeneration.
+
+    title_of({sha: "b7900829ed2e133c", release: "v5.0.42"}) #=> "regen: spec b7900829ed2e (v5.0.42)"
+    title_of({sha: "b7900829ed2e133c", release: nil}) #=> "regen: spec b7900829ed2e"
+"""
+def title_of(r)
+  if r[:release].nil? or r[:release] == ""
+    "regen: spec #{short(r[:sha])}"
+  else
+    "regen: spec #{short(r[:sha])} (#{r[:release]})"
+  end
+end
+
+def lock_lines(r)
+  rows = lock_rows(r[:lock])
+  if r[:lock].nil?
+    [
+      "| lock | ➖ | `#{r[:lock_file]}` absent: this repo carries no GS v1 lock |"
+    ]
+  else
+    append(
+      ["| generator | ✅ | `#{generator_of(r[:lock])}` |"],
+      map(
+        fn(row)
+          "| lock `#{row[:backend]}` | #{mark(row[:spec] == path_basename(snapshot_of(r[:sha])) or r[:sha].nil?)} | spec `#{row[:spec]}` blake3 `#{row[:blake3]}` output `#{row[:output]}` |"
+        end,
+        rows
+      )
+    )
+  end
+end
+
+def source_line(r)
+  if r[:source] == "overlay"
+    "| spec source | ⚠️ | `#{r[:source_input]}` does not hold `#{snapshot_of(r[:sha])}` yet; generated against an overlay of it. The freshness check stays red until the source carries this snapshot. |"
+  elsif r[:source] == "locked"
+    "| spec source | ✅ | `#{r[:source_input]}` holds `#{snapshot_of(r[:sha])}` at its locked revision |"
+  else
+    "| spec source | ➖ | spec fetched directly from `#{r[:spec_repo]}` |"
+  end
+end
+
+def built_word(ok)
+  if ok
+    "built"
+  else
+    "failed"
+  end
+end
+
+def release_mark(release)
+  if release.nil? or release == ""
+    "➖"
+  else
+    "✅"
+  end
+end
+
+@doc """
+body_of: the pull request body: spec revision, release, spec source, the GS v1 lock receipt and each verify ref with its verdict.
+
+    contains?(body_of({sha: "abc", release: "v1", source: "none", spec_repo: "o/r", lock: nil, lock_file: "iac-forge.lock", verify: [], run_url: "u"}), "Never auto-merged") #=> true
+"""
+def body_of(r)
+  verify = map(
+    (v) -> "| verify `#{v[:ref]}` | #{mark(v[:ok])} | #{built_word(v[:ok])} |",
+    r[:verify]
+  )
+  join(
+    append(
+      [
+        "### Factory regeneration",
+        "",
+        "| | | |",
+        "|---|---|---|",
+        "| spec | ✅ | `#{r[:spec_repo]}@#{r[:sha] or "head"}` |",
+        "| release | #{release_mark(r[:release])} | `#{r[:release] or "none"}` |",
+        source_line(r)
+      ],
+      lock_lines(r),
+      verify,
+      [
+        "",
+        "Run: #{r[:run_url]}",
+        "",
+        "Never auto-merged: a human merges this after the required checks pass."
+      ]
+    ),
+    unlines([""])
+  )
+end
+
+def shown(text)
+  if text != nil and text != ""
+    write_stdout(text)
+    if not ends_with?(text, unlines([""]))
+      write_stdout(unlines([""]))
+    end
+  end
+end
+
+def run(argv)
+  write_stdout(unlines(["factory-regen: #{join(argv, " ")}"]))
+  cap = exec_capture(*argv) rescue nil
+  if cap.nil?
+    {ok: false, stdout: "", status: 127}
+  else
+    shown(stderr_of(cap))
+    {ok: status_of(cap) == 0, stdout: stdout_of(cap), status: status_of(cap)}
+  end
+end
+
+def must(argv, why)
+  r = run(argv)
+  if not r[:ok]
+    fail("factory-regen: #{why} (#{first(argv)} exited #{r[:status]})")
+  end
+  r[:stdout]
+end
+
+def fetch_spec(repo, sha, path, dir)
+  url = spec_url(repo, sha, path)
+  answer = http_request("GET", url, [%w[User-Agent factory-regen]], "", 60000)
+  if answer[:status] != 200
+    fail("factory-regen: #{url} answered #{answer[:status]}")
+  end
+  file = path_join(dir, "openapi-#{short(sha)}.yaml")
+  write_file(file, answer[:body])
+  {file:, text: answer[:body]}
+end
+
+def input_path(name)
+  doc = json_read(
+    must(
+      %w[nix flake archive --json --dry-run],
+      "cannot resolve the flake inputs"
+    )
+  )
+  path = json_at(doc, "inputs.#{name}.path")
+  if path.nil?
+    fail("factory-regen: the flake has no input #{name}")
+  end
+  path
+end
+
+def overlay(src, sha, spec_text, dir)
+  manifest = read_file(path_join(src, "forge-gen.toml")) rescue nil
+  current = spec_path_in(manifest)
+  wanted = snapshot_of(sha)
+  if current.nil?
+    fail("factory-regen: #{src}/forge-gen.toml names no spec.path")
+  end
+  if current == wanted
+    {source: "locked", override: []}
+  else
+    target = path_join(dir, "spec-source")
+    must(["cp", "-R", src, target], "cannot copy the spec source")
+    must(["chmod", "-R", "u+w", target], "cannot make the overlay writable")
+    write_file(path_join(target, wanted), spec_text)
+    write_file(
+      path_join(target, "forge-gen.toml"),
+      retarget(manifest, current, wanted)
+    )
+    {
+      source: "overlay",
+      override: ["--override-input", input("source-input"), "path:#{target}"]
+    }
+  end
+end
+
+def verified(refs, override)
+  map(
+    fn(ref)
+      {ref:, ok: run(append(%w[nix build --no-link], override, [ref]))[:ok]}
+    end,
+    refs
+  )
+end
+
+def main()
+  sha = input("spec-sha")
+  release = input("release")
+  spec_repo = input_or("spec-repo", "akeylesslabs/akeyless-go")
+  dir = getenv("RUNNER_TEMP", "/tmp")
+  lock_file = input_or("lock-file", "iac-forge.lock")
+  source_input = input("source-input")
+  spec = if sha.nil?
+    {file: "", text: nil}
+  else
+    fetch_spec(spec_repo, sha, input_or("spec-path", "api/openapi.yaml"), dir)
+  end
+  if source_input != nil
+    must(
+      ["nix", "flake", "update", source_input],
+      "cannot update #{source_input}"
+    )
+  end
+  src = if source_input != nil
+    input_path(source_input)
+  elsif input("source-ref") != nil
+    json_at(
+      json_read(
+        must(
+          ["nix", "flake", "prefetch", "--json", input("source-ref")],
+          "cannot fetch the source"
+        )
+      ),
+      "storePath"
+    )
+  end
+  laid = if source_input != nil and sha != nil
+    overlay(src, sha, spec[:text], dir)
+  elsif source_input != nil
+    {source: "locked", override: []}
+  else
+    {source: "none", override: []}
+  end
+  ctx = {
+    "@SPEC_SHA@" => sha,
+    "@RELEASE@" => release,
+    "@SPEC_FILE@" => spec[:file],
+    "@SOURCE@" => src
+  }
+  generate = input("generate")
+  if generate != nil
+    must(
+      append(%w[nix run], laid[:override], [".##{generate}"]),
+      "generate failed"
+    )
+  end
+  cmds = commands_of(input("commands"), ctx)
+  if cmds[:refused] != nil
+    fail(cmds[:refused])
+  end
+  map((argv) -> must(argv, "a regeneration command failed"), cmds[:argvs])
+  checks = verified(input_lines("verify"), laid[:override])
+  changed = trim(
+    must(%w[git status --porcelain], "cannot read the work tree")
+  ) != ""
+  lock = if is_file?(lock_file)
+    json_read(read_file(lock_file)) rescue nil
+  end
+  r = {
+    sha:,
+    release:,
+    spec_repo:,
+    source: laid[:source],
+    source_input:,
+    lock:,
+    lock_file:,
+    verify: checks,
+    run_url: "#{getenv("GITHUB_SERVER_URL", "https://github.com")}/#{getenv("GITHUB_REPOSITORY", "")}/actions/runs/#{getenv("GITHUB_RUN_ID", "")}"
+  }
+  body_path = path_join(dir, "factory-regen-body.md")
+  write_file(body_path, body_of(r))
+  ok = every?((v) -> v[:ok], checks)
+  output("changed", changed)
+  output("branch", branch_of(sha))
+  output("title", title_of(r))
+  output("body-path", body_path)
+  output("source", laid[:source])
+  output("verified", ok)
+  output("spec-short", short(sha))
+  summary(body_of(r))
+  if not changed
+    annotate(
+      "notice",
+      "factory-regen: nothing changed at spec #{short(sha)}",
+      []
+    )
+  end
+end
+
+test "a spec revision names its snapshot and its branch by its first twelve characters"
+  assert short("b7900829ed2e133cecba47fb5bc5a4226f8d5695") == "b7900829ed2e"
+  assert snapshot_of("ed7443b558bf00") == "specs/ed7443b558bf.yaml"
+  assert branch_of(nil) == "factory/regen/head"
+  assert branch_of("") == "factory/regen/head"
+end
+
+test "the spec path is read from the spec table only"
+  text = unlines(
+    [
+      "# comment",
+      "[spec]",
+      "path = \"specs/ed7443b558bf.yaml\"",
+      "",
+      "[iac]",
+      "resources = \"resources/\""
+    ]
+  )
+  assert spec_path_in(text) == "specs/ed7443b558bf.yaml"
+  assert spec_path_in(
+    unlines(["[output]", "path = \"x\"", "[spec]", "path = \"y\""])
+  ) == "y"
+  assert spec_path_in(nil).nil?
+end
+
+test "retarget moves only the quoted spec path and refuses when it is absent"
+  text = unlines(
+    ["[spec]", "path = \"specs/a.yaml\"", "[docs]", "x = \"specs/a.yaml.bak\""]
+  )
+  moved = retarget(text, "specs/a.yaml", "specs/b.yaml")
+  assert spec_path_in(moved) == "specs/b.yaml"
+  assert contains?(moved, "specs/a.yaml.bak")
+  assert retarget(text, "specs/z.yaml", "specs/b.yaml").nil?
+end
+
+test "commands fill every placeholder, refuse a shell and refuse a malformed list"
+  ctx = {
+    "@SPEC_SHA@" => "abc",
+    "@RELEASE@" => "v1",
+    "@SPEC_FILE@" => "/t/s.yaml",
+    "@SOURCE@" => "/s"
+  }
+  got = commands_of(
+    "[[\"nix\",\"run\",\"x\",\"--\",\"--spec\",\"@SPEC_FILE@\",\"--resources\",\"@SOURCE@/resources\"],[\"go\",\"get\",\"m@@SPEC_SHA@\"]]",
+    ctx
+  )
+  assert got[:refused].nil?
+  assert got[:argvs] ==
+    [
+      %w[nix run x -- --spec /t/s.yaml --resources /s/resources],
+      %w[go get m@abc]
+    ]
+  assert commands_of("[[\"/bin/sh\",\"-c\",\"x\"]]", ctx)[:refused] != nil
+  assert commands_of("{\"a\":1}", ctx)[:refused] != nil
+  assert commands_of("[[]]", ctx)[:refused] != nil
+  assert commands_of("not json", ctx)[:refused] != nil
+  assert commands_of(nil, ctx)[:argvs] == []
+  assert placeheld("@RELEASE@", {}) == ""
+end
+
+test "the lock receipt names the generator and each row, and an absent lock says so"
+  lock = {
+    "generator" => {"name" => "iac-forge", "version" => "0.2.5"},
+    "rows" => [
+      {
+        "backend" => "crossplane",
+        "spec" => {"name" => "b7900829ed2e.yaml", "blake3" => "bb"},
+        "ir" => "i",
+        "output" => "oo"
+      }
+    ]
+  }
+  r = {
+    sha: "b7900829ed2e133c",
+    release: "v5.0.42",
+    spec_repo: "akeylesslabs/akeyless-go",
+    source: "overlay",
+    source_input: "akeyless-terraform-resources",
+    lock:,
+    lock_file: "iac-forge.lock",
+    verify: [
+      {ref: ".#checks.x86_64-linux.generation", ok: true},
+      {ref: ".#packages.x86_64-linux.default", ok: false}
+    ],
+    run_url: "u"
+  }
+  body = body_of(r)
+  assert contains?(body, "`iac-forge@0.2.5`")
+  assert contains?(
+    body,
+    "| lock `crossplane` | ✅ | spec `b7900829ed2e.yaml` blake3 `bb` output `oo` |"
+  )
+  assert contains?(
+    body,
+    "| verify `.#packages.x86_64-linux.default` | ❌ | failed |"
+  )
+  assert contains?(body, "⚠️")
+  assert contains?(body, "`akeylesslabs/akeyless-go@b7900829ed2e133c`")
+  stale = body_of(
+    assoc(
+      r,
+      :lock,
+      assoc(
+        lock,
+        "rows",
+        [
+          {
+            "backend" => "crossplane",
+            "spec" => {"name" => "ed7443b558bf.yaml", "blake3" => "x"},
+            "output" => "y"
+          }
+        ]
+      )
+    )
+  )
+  assert contains?(stale, "| lock `crossplane` | ❌ |")
+  absent = body_of(assoc(assoc(r, :lock, nil), :source, "none"))
+  assert contains?(absent, "carries no GS v1 lock")
+  assert contains?(absent, "spec fetched directly")
+  assert title_of(r) == "regen: spec b7900829ed2e (v5.0.42)"
+end

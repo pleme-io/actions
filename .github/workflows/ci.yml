@@ -616,6 +616,7 @@ jobs:
       - run: blue test license-header-check/run.b
       - run: blue test cargo-path-escape/run.b
       - run: blue test blue-service-release/run.b
+      - run: blue test factory-regen/run.b
       - id: only
         uses: ./nix-flake-check
         with:
