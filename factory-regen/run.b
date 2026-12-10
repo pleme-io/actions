@@ -254,12 +254,13 @@ def gate_refs(system, checks, packages, extra)
 end
 
 @doc """
-failed_gate: the first gate that is red: a stage that could not run, a spec source without the snapshot, or the first gate that failed; nil when every gate is green.
+failed_gate: the first gate that is red: a stage that could not run, a spec source without the snapshot, no gate at all (a repository with nothing to verify a regeneration is never green), or the first gate that failed; nil when every gate is green.
 
     failed_gate(nil, "locked", [{name: "a", ok: true}, {name: "b", ok: false}]) #=> "b"
     failed_gate(nil, "overlay", [{name: "a", ok: true}]) #=> "spec-source"
     failed_gate("generate", "overlay", []) #=> "generate"
     failed_gate(nil, "locked", [{name: "a", ok: true}]) #=> nil
+    failed_gate(nil, "none", []) #=> "no-gates"
 """
 def failed_gate(stage, source, gates)
   red = filter((g) -> not g[:ok], gates)
@@ -267,6 +268,8 @@ def failed_gate(stage, source, gates)
     stage
   elsif source == "overlay"
     "spec-source"
+  elsif gates == []
+    "no-gates"
   elsif red != []
     first(red)[:name]
   end
@@ -855,6 +858,7 @@ test "every check, the default package and each extra ref is a gate, and the fir
     [{name: "a", ok: false}, {name: "b", ok: false}]
   ) == "a"
   assert outcome_of(false, "a") == "red"
+  assert failed_gate(nil, "locked", []) == "no-gates"
   assert outcome_of(true, nil) == "landed"
 end
 
