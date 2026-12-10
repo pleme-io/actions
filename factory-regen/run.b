@@ -313,17 +313,22 @@ def fetch_spec(repo, sha, path, dir)
 end
 
 def input_path(name)
-  doc = json_read(
+  trim(
     must(
-      %w[nix flake archive --json --dry-run],
-      "cannot resolve the flake inputs"
+      [
+        "env",
+        "FACTORY_REGEN_LOCK=#{path_join(getenv("PWD", "."), "flake.lock")}",
+        "FACTORY_REGEN_INPUT=#{name}",
+        "nix",
+        "eval",
+        "--impure",
+        "--raw",
+        "--file",
+        path_join(getenv("GITHUB_ACTION_PATH", "."), "input-path.nix")
+      ],
+      "flake.lock locks no input #{name}"
     )
   )
-  path = json_at(doc, "inputs.#{name}.path")
-  if path.nil?
-    fail("factory-regen: the flake has no input #{name}")
-  end
-  path
 end
 
 def overlay(src, sha, spec_text, dir)
