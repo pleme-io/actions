@@ -1,12 +1,13 @@
 name: 'pleme-io · factory-regen'
 description: >-
-  Regenerate one integration from one revision of an API spec and describe it
-  for a pull request. Fetches the spec at spec-sha, updates the flake input
-  that carries spec snapshots (generating against an overlay of it when it
-  does not hold this revision yet), runs the flake app named by generate and
-  any argv commands, builds each verify ref, and writes a pull request body
-  carrying the spec revision, the release, the spec source and the GS v1 lock
-  receipt with each verify verdict. It never commits, pushes or merges.
+  Regenerate one integration from one revision of an API spec, run every gate,
+  and land it. Fetches the spec at spec-sha, updates the flake input that
+  carries spec snapshots (generating against an overlay of it when it does not
+  hold this revision yet, which is red at gate spec-source), runs the flake app
+  named by generate and any argv commands, then builds every flake check, the
+  default package and each verify ref. On green it commits with the spec
+  revision and the GS v1 lock receipt in the message and pushes to the branch;
+  on red it pushes nothing, writes the receipt naming the failed gate and fails.
 branding: { icon: 'refresh-ccw', color: 'blue' }
 
 inputs:
@@ -43,13 +44,29 @@ inputs:
     required: false
     default: ''
   verify:
-    description: 'Flake refs built after regeneration, one per line; each verdict goes in the body.'
+    description: 'Extra flake refs built as gates, one per line, after every flake check and the default package.'
     required: false
     default: ''
   lock-file:
     description: 'The GS v1 generation lock read for the receipt.'
     required: false
     default: 'iac-forge.lock'
+  push:
+    description: 'true commits and pushes a green regeneration to branch; false only reports.'
+    required: false
+    default: 'true'
+  branch:
+    description: 'The branch a green regeneration is pushed to. Empty is the branch the run is on.'
+    required: false
+    default: ''
+  author-name:
+    description: 'Commit author name.'
+    required: false
+    default: 'github-actions[bot]'
+  author-email:
+    description: 'Commit author email.'
+    required: false
+    default: '41898282+github-actions[bot]@users.noreply.github.com'
   blue:
     description: 'The blue flake blue-setup installs when blue is not on PATH.'
     required: false
@@ -60,24 +77,24 @@ inputs:
     default: ''
 
 outputs:
+  outcome:
+    description: 'landed | unchanged | red.'
+    value: ${{ steps.run.outputs.outcome }}
+  failed-gate:
+    description: 'The first red gate (generate, commands, spec-source, checks.<name>, packages.default, a verify ref, push); empty when green.'
+    value: ${{ steps.run.outputs.failed-gate }}
+  commit:
+    description: 'The pushed commit, when one landed.'
+    value: ${{ steps.run.outputs.commit }}
+  receipt-path:
+    description: 'The JSON receipt: spec, release, source, generator, lock rows, gates, failed gate, outcome, commit, run URL.'
+    value: ${{ steps.run.outputs.receipt-path }}
   changed:
-    description: '"true" when the work tree changed.'
+    description: '"true" when the regeneration changed the work tree.'
     value: ${{ steps.run.outputs.changed }}
-  branch:
-    description: 'The branch for this revision: factory/regen/<first 12 of spec-sha>.'
-    value: ${{ steps.run.outputs.branch }}
-  title:
-    description: 'The pull request title.'
-    value: ${{ steps.run.outputs.title }}
-  body-path:
-    description: 'The pull request body file.'
-    value: ${{ steps.run.outputs.body-path }}
   source:
     description: 'locked | overlay | none: where the spec came from.'
     value: ${{ steps.run.outputs.source }}
-  verified:
-    description: '"true" when every verify ref built.'
-    value: ${{ steps.run.outputs.verified }}
   spec-short:
     description: 'The first 12 characters of spec-sha, or head.'
     value: ${{ steps.run.outputs.spec-short }}
@@ -106,4 +123,8 @@ runs:
         INPUT_COMMANDS: ${{ inputs.commands }}
         INPUT_VERIFY: ${{ inputs.verify }}
         INPUT_LOCK_FILE: ${{ inputs.lock-file }}
+        INPUT_PUSH: ${{ inputs.push }}
+        INPUT_BRANCH: ${{ inputs.branch }}
+        INPUT_AUTHOR_NAME: ${{ inputs.author-name }}
+        INPUT_AUTHOR_EMAIL: ${{ inputs.author-email }}
       run: blue run "${{ github.action_path }}/run.b"

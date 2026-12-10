@@ -13,7 +13,7 @@ request and never merges it.
 
 use("deeta", [:json_at])
 
-use("koutei", %i[annotate fail input input_lines input_or mark output summary])
+use("koutei", %i[fail input input_lines input_or mark output summary truthy?])
 
 use("moji", %i[after_first before_first take_chars trim])
 
@@ -55,15 +55,6 @@ spec_url: the raw URL of the spec file at one revision of the spec repository.
 """
 def spec_url(repo, sha, path)
   "https://raw.githubusercontent.com/#{repo}/#{sha}/#{path}"
-end
-
-@doc """
-branch_of: the branch a regeneration of one spec revision is pushed to.
-
-    branch_of("b7900829ed2e133c") #=> "factory/regen/b7900829ed2e"
-"""
-def branch_of(sha)
-  "factory/regen/#{short(sha)}"
 end
 
 @doc """
@@ -181,7 +172,7 @@ def generator_of(doc)
 end
 
 @doc """
-title_of: the pull request title for a regeneration.
+title_of: the commit subject of a regeneration.
 
     title_of({sha: "b7900829ed2e133c", release: "v5.0.42"}) #=> "regen: spec b7900829ed2e (v5.0.42)"
     title_of({sha: "b7900829ed2e133c", release: nil}) #=> "regen: spec b7900829ed2e"
@@ -215,7 +206,7 @@ end
 
 def source_line(r)
   if r[:source] == "overlay"
-    "| spec source | ⚠️ | `#{r[:source_input]}` does not hold `#{snapshot_of(r[:sha])}` yet; generated against an overlay of it. The freshness check stays red until the source carries this snapshot. |"
+    "| spec source | ❌ | `#{r[:source_input]}` does not hold `#{snapshot_of(r[:sha])}`: generated against an overlay of it, and gate spec-source stays red until the source carries this snapshot |"
   elsif r[:source] == "locked" and (r[:sha].nil? or r[:sha] == "")
     "| spec source | ➖ | no spec-sha given: regenerated at the spec `#{r[:source_input]}` locks |"
   elsif r[:source] == "locked"
@@ -225,9 +216,9 @@ def source_line(r)
   end
 end
 
-def built_word(ok)
+def passed_word(ok)
   if ok
-    "built"
+    "passed"
   else
     "failed"
   end
@@ -242,20 +233,80 @@ def release_mark(release)
 end
 
 @doc """
-body_of: the pull request body: spec revision, release, spec source, the GS v1 lock receipt and each verify ref with its verdict.
+gate_refs: every gate a regeneration must pass on a system: each flake check, the default package when there is one, then each extra ref.
 
-    contains?(body_of({sha: "abc", release: "v1", source: "none", spec_repo: "o/r", lock: nil, lock_file: "iac-forge.lock", verify: [], run_url: "u"}), "Never auto-merged") #=> true
+    gate_refs("x86_64-linux", ["generation"], ["default"], [])[1] #=> {name: "packages.default", ref: ".#packages.x86_64-linux.default"}
+    gate_refs("s", [], [], [".#a"]) #=> [{name: ".#a", ref: ".#a"}]
 """
-def body_of(r)
-  verify = map(
-    (v) -> "| verify `#{v[:ref]}` | #{mark(v[:ok])} | #{built_word(v[:ok])} |",
-    r[:verify]
+def gate_refs(system, checks, packages, extra)
+  append(
+    map(
+      (c) -> {name: "checks.#{c}", ref: ".#checks.#{system}.#{c}"},
+      checks or []
+    ),
+    if member?("default", packages or [])
+      [{name: "packages.default", ref: ".#packages.#{system}.default"}]
+    else
+      []
+    end,
+    map((e) -> {name: e, ref: e}, extra or [])
   )
+end
+
+@doc """
+failed_gate: the first gate that is red: a stage that could not run, a spec source without the snapshot, or the first gate that failed; nil when every gate is green.
+
+    failed_gate(nil, "locked", [{name: "a", ok: true}, {name: "b", ok: false}]) #=> "b"
+    failed_gate(nil, "overlay", [{name: "a", ok: true}]) #=> "spec-source"
+    failed_gate("generate", "overlay", []) #=> "generate"
+    failed_gate(nil, "locked", [{name: "a", ok: true}]) #=> nil
+"""
+def failed_gate(stage, source, gates)
+  red = filter((g) -> not g[:ok], gates)
+  if stage != nil
+    stage
+  elsif source == "overlay"
+    "spec-source"
+  elsif red != []
+    first(red)[:name]
+  end
+end
+
+@doc """
+outcome_of: what a regeneration did: red when a gate failed, unchanged when nothing changed, else landed.
+
+    outcome_of(true, "generate") #=> "red"
+    outcome_of(false, nil) #=> "unchanged"
+    outcome_of(true, nil) #=> "landed"
+"""
+def outcome_of(changed, failed)
+  if failed != nil
+    "red"
+  elsif not changed
+    "unchanged"
+  else
+    "landed"
+  end
+end
+
+@doc """
+receipt_of: the regeneration receipt as text: spec revision, release, spec source, the GS v1 lock and each gate with its verdict. It is the commit body on green and the run summary always.
+
+    contains?(receipt_of({sha: "abc", release: "v1", source: "none", spec_repo: "o/r", lock: nil, lock_file: "iac-forge.lock", gates: [], failed: nil, run_url: "u"}), "Spec: abc") #=> true
+"""
+def receipt_of(r)
+  gates = map(
+    (g) -> "| gate `#{g[:name]}` | #{mark(g[:ok])} | #{passed_word(g[:ok])} |",
+    r[:gates]
+  )
+  verdict = if r[:failed].nil?
+    "every gate green"
+  else
+    "red at gate #{r[:failed]}"
+  end
   join(
     append(
       [
-        "### Factory regeneration",
-        "",
         "| | | |",
         "|---|---|---|",
         "| spec | ✅ | `#{r[:spec_repo]}@#{r[:sha] or "head"}` |",
@@ -263,16 +314,47 @@ def body_of(r)
         source_line(r)
       ],
       lock_lines(r),
-      verify,
+      gates,
       [
         "",
-        "Run: #{r[:run_url]}",
-        "",
-        "Never auto-merged: a human merges this after the required checks pass."
+        "Verdict: #{verdict}",
+        "Spec: #{r[:sha] or "head"}",
+        "Run: #{r[:run_url]}"
       ]
     ),
     unlines([""])
   )
+end
+
+@doc """
+receipt_doc: the machine-readable receipt the run uploads: what the judge's WorkOrder names on red.
+
+    receipt_doc({sha: "abc", release: "v1", source: "locked", lock: nil, gates: [{name: "g", ok: false}], failed: "g", run_url: "u"}, "o/r", "red", nil)["failed_gate"] #=> "g"
+"""
+def receipt_doc(r, repo, outcome, commit)
+  {
+    "repo" => repo,
+    "spec_sha" => r[:sha] or "",
+    "release" => r[:release] or "",
+    "source" => r[:source],
+    "generator" => generator_of(r[:lock]),
+    "lock" => map(
+      fn(row)
+        {
+          "backend" => row[:backend],
+          "spec" => row[:spec],
+          "blake3" => row[:blake3],
+          "output" => row[:output]
+        }
+      end,
+      lock_rows(r[:lock])
+    ),
+    "gates" => map((g) -> {"name" => g[:name], "ok" => g[:ok]}, r[:gates]),
+    "failed_gate" => r[:failed],
+    "outcome" => outcome,
+    "commit" => commit,
+    "run_url" => r[:run_url]
+  }
 end
 
 def shown(text)
@@ -358,13 +440,39 @@ def overlay(src, sha, spec_text, dir)
   end
 end
 
-def verified(refs, override)
+def gated(gates)
   map(
-    fn(ref)
-      {ref:, ok: run(append(%w[nix build --no-link], override, [ref]))[:ok]}
-    end,
-    refs
+    (g) -> assoc(g, :ok, run(["nix", "build", "--no-link", g[:ref]])[:ok]),
+    gates
   )
+end
+
+def attr_names(ref)
+  r = run(["nix", "eval", "--json", ref, "--apply", "builtins.attrNames"])
+  if r[:ok]
+    json_read(r[:stdout]) rescue []
+  else
+    []
+  end
+end
+
+def pushed(branch, message_file, name, email)
+  who = ["-c", "user.name=#{name}", "-c", "user.email=#{email}"]
+  must(%w[git add -A], "cannot stage the regeneration")
+  must(
+    append(["git"], who, ["commit", "-q", "-F", message_file]),
+    "cannot commit the regeneration"
+  )
+  first_try = run(["git", "push", "origin", "HEAD:#{branch}"])
+  ok = if first_try[:ok]
+    true
+  else
+    run(append(["git"], who, ["pull", "--rebase", "origin", branch]))[:ok] and
+      run(["git", "push", "origin", "HEAD:#{branch}"])[:ok]
+  end
+  if ok
+    trim(must(%w[git rev-parse HEAD], "cannot read the commit"))
+  end
 end
 
 def main()
@@ -412,18 +520,37 @@ def main()
     "@SOURCE@" => src
   }
   generate = input("generate")
-  if generate != nil
-    must(
-      append(%w[nix run], laid[:override], [".##{generate}"]),
-      "generate failed"
-    )
-  end
+  generated = generate.nil? or
+    run(append(%w[nix run], laid[:override], [".##{generate}"]))[:ok]
   cmds = commands_of(input("commands"), ctx)
   if cmds[:refused] != nil
     fail(cmds[:refused])
   end
-  map((argv) -> must(argv, "a regeneration command failed"), cmds[:argvs])
-  checks = verified(input_lines("verify"), laid[:override])
+  commanded = generated and every?((argv) -> run(argv)[:ok], cmds[:argvs])
+  stage = if not generated
+    "generate"
+  elsif not commanded
+    "commands"
+  end
+  system = trim(
+    must(
+      %w[nix eval --impure --raw --expr builtins.currentSystem],
+      "cannot read the system"
+    )
+  )
+  gates = if stage.nil? and laid[:source] != "overlay"
+    gated(
+      gate_refs(
+        system,
+        attr_names(".#checks.#{system}"),
+        attr_names(".#packages.#{system}"),
+        input_lines("verify")
+      )
+    )
+  else
+    []
+  end
+  failed = failed_gate(stage, laid[:source], gates)
   changed = trim(
     must(%w[git status --porcelain], "cannot read the work tree")
   ) != ""
@@ -438,25 +565,58 @@ def main()
     source_input:,
     lock:,
     lock_file:,
-    verify: checks,
+    gates:,
+    failed:,
     run_url: "#{getenv("GITHUB_SERVER_URL", "https://github.com")}/#{getenv("GITHUB_REPOSITORY", "")}/actions/runs/#{getenv("GITHUB_RUN_ID", "")}"
   }
-  body_path = path_join(dir, "factory-regen-body.md")
-  write_file(body_path, body_of(r))
-  ok = every?((v) -> v[:ok], checks)
+  outcome = outcome_of(changed, failed)
+  message_file = path_join(dir, "factory-regen-commit.txt")
+  write_file(
+    message_file,
+    join([title_of(r), "", receipt_of(r)], unlines([""]))
+  )
+  commit = if outcome == "landed" and truthy?(input_or("push", "true"))
+    pushed(
+      input_or("branch", getenv("GITHUB_REF_NAME", "main")),
+      message_file,
+      input_or("author-name", "github-actions[bot]"),
+      input_or(
+        "author-email",
+        "41898282+github-actions[bot]@users.noreply.github.com"
+      )
+    )
+  end
+  final = if outcome == "landed" and
+      truthy?(input_or("push", "true")) and
+      commit.nil?
+    assoc(r, :failed, "push")
+  else
+    r
+  end
+  final_outcome = outcome_of(changed, final[:failed])
+  receipt_path = path_join(dir, "factory-regen-receipt.json")
+  write_file(
+    receipt_path,
+    json_stringify(
+      receipt_doc(final, getenv("GITHUB_REPOSITORY", ""), final_outcome, commit)
+    )
+  )
+  output("outcome", final_outcome)
+  output("failed-gate", final[:failed] or "")
+  output("commit", commit or "")
+  output("receipt-path", receipt_path)
   output("changed", changed)
-  output("branch", branch_of(sha))
-  output("title", title_of(r))
-  output("body-path", body_path)
   output("source", laid[:source])
-  output("verified", ok)
   output("spec-short", short(sha))
-  summary(body_of(r))
-  if not changed
-    annotate(
-      "notice",
-      "factory-regen: nothing changed at spec #{short(sha)}",
-      []
+  summary(
+    join(
+      ["### Factory regeneration: #{final_outcome}", "", receipt_of(final)],
+      unlines([""])
+    )
+  )
+  if final[:failed] != nil
+    fail(
+      "factory-regen: red at gate #{final[:failed]} for spec #{short(sha)}; nothing pushed"
     )
   end
 end
@@ -464,8 +624,6 @@ end
 test "a spec revision names its snapshot and its branch by its first twelve characters"
   assert short("b7900829ed2e133cecba47fb5bc5a4226f8d5695") == "b7900829ed2e"
   assert snapshot_of("ed7443b558bf00") == "specs/ed7443b558bf.yaml"
-  assert branch_of(nil) == "factory/regen/head"
-  assert branch_of("") == "factory/regen/head"
 end
 
 test "the spec path is read from the spec table only"
@@ -521,7 +679,7 @@ test "commands fill every placeholder, refuse a shell and refuse a malformed lis
   assert placeheld("@RELEASE@", {}) == ""
 end
 
-test "the lock receipt names the generator and each row, and an absent lock says so"
+test "the receipt names the generator, each lock row and each gate, and an absent lock says so"
   lock = {
     "generator" => {"name" => "iac-forge", "version" => "0.2.5"},
     "rows" => [
@@ -537,29 +695,31 @@ test "the lock receipt names the generator and each row, and an absent lock says
     sha: "b7900829ed2e133c",
     release: "v5.0.42",
     spec_repo: "akeylesslabs/akeyless-go",
-    source: "overlay",
+    source: "locked",
     source_input: "akeyless-terraform-resources",
     lock:,
     lock_file: "iac-forge.lock",
-    verify: [
-      {ref: ".#checks.x86_64-linux.generation", ok: true},
-      {ref: ".#packages.x86_64-linux.default", ok: false}
+    gates: [
+      {name: "checks.generation", ok: true},
+      {name: "packages.default", ok: false}
     ],
+    failed: "packages.default",
     run_url: "u"
   }
-  body = body_of(r)
-  assert contains?(body, "`iac-forge@0.2.5`")
+  text = receipt_of(r)
+  assert contains?(text, "`iac-forge@0.2.5`")
   assert contains?(
-    body,
+    text,
     "| lock `crossplane` | ✅ | spec `b7900829ed2e.yaml` blake3 `bb` output `oo` |"
   )
+  assert contains?(text, "| gate `packages.default` | ❌ | failed |")
+  assert contains?(text, "Verdict: red at gate packages.default")
+  assert contains?(text, "Spec: b7900829ed2e133c")
   assert contains?(
-    body,
-    "| verify `.#packages.x86_64-linux.default` | ❌ | failed |"
+    receipt_of(assoc(r, :source, "overlay")),
+    "gate spec-source stays red"
   )
-  assert contains?(body, "⚠️")
-  assert contains?(body, "`akeylesslabs/akeyless-go@b7900829ed2e133c`")
-  stale = body_of(
+  stale = receipt_of(
     assoc(
       r,
       :lock,
@@ -577,11 +737,47 @@ test "the lock receipt names the generator and each row, and an absent lock says
     )
   )
   assert contains?(stale, "| lock `crossplane` | ❌ |")
-  absent = body_of(assoc(assoc(r, :lock, nil), :source, "none"))
+  absent = receipt_of(assoc(assoc(r, :lock, nil), :source, "none"))
   assert contains?(absent, "carries no GS v1 lock")
   assert contains?(absent, "spec fetched directly")
   assert title_of(r) == "regen: spec b7900829ed2e (v5.0.42)"
-  headless = body_of(assoc(assoc(r, :sha, nil), :source, "locked"))
+  headless = receipt_of(assoc(r, :sha, nil))
   assert contains?(headless, "no spec-sha given")
   assert not contains?(headless, "specs/head.yaml")
+  doc = receipt_doc(r, "pleme-io/x", "red", nil)
+  assert doc["failed_gate"] == "packages.default"
+  assert doc["generator"] == "iac-forge@0.2.5"
+  assert doc["gates"] ==
+    [
+      {"name" => "checks.generation", "ok" => true},
+      {"name" => "packages.default", "ok" => false}
+    ]
+end
+
+test "every check, the default package and each extra ref is a gate, and the first red one names the verdict"
+  gates = gate_refs(
+    "x86_64-linux",
+    %w[default generation surface],
+    %w[crds default],
+    [".#extra"]
+  )
+  assert map((g) -> g[:name], gates) ==
+    [
+      "checks.default",
+      "checks.generation",
+      "checks.surface",
+      "packages.default",
+      ".#extra"
+    ]
+  assert gates[2][:ref] == ".#checks.x86_64-linux.surface"
+  assert gate_refs("s", nil, nil, nil) == []
+  assert failed_gate("commands", "locked", [{name: "a", ok: false}]) ==
+    "commands"
+  assert failed_gate(
+    nil,
+    "none",
+    [{name: "a", ok: false}, {name: "b", ok: false}]
+  ) == "a"
+  assert outcome_of(false, "a") == "red"
+  assert outcome_of(true, nil) == "landed"
 end
