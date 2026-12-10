@@ -3,7 +3,7 @@
 ;;
 ;; WHY THE FILTER IS THE WHOLE ACTION. A ct.yaml carrying `debug: true` makes
 ;; chart-testing print every subprocess it runs to STDOUT, prefixed `>>> `,
-;; interleaved with the answer. MEASURED against akeylesslabs/helm-charts
+;; interleaved with the answer. MEASURED against example-org/helm-charts
 ;; @ 94f8a56 with ct 3.14.0 and that repo's .github/ct.yaml (debug: true):
 ;;
 ;;   >>> helm version --template {{ .Version }}

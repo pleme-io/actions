@@ -27,7 +27,7 @@
 ;; this repo deliberately leave that note behind.
 ;;
 ;; ── SCOPE ──────────────────────────────────────────────────────────────────
-;; pleme-io-owned repos. akeylesslabs/* and akeyless-community/* are other orgs'
+;; pleme-io-owned repos. repos of other orgs are other orgs'
 ;; code and are explicitly out of scope (operator decision, 2026-08-01).
 
 (define paths (env-get "PATHS" "."))

@@ -3,7 +3,7 @@
 ;; Inlined ahead of this file: _tlisp-stdlib/stdlib.tlisp.
 ;;
 ;; WHY. This replaces the "Dump chart-testing diagnostics" step in
-;; akeylesslabs/helm-charts .github/workflows/chart_test.yaml — a `run: |`
+;; example-org/helm-charts .github/workflows/chart_test.yaml — a `run: |`
 ;; block that fires on `ct install` failure and suffixes every command with
 ;; `|| true`. When ct install fails in CI the run is over and the kind cluster
 ;; is destroyed, so anything not dumped in that one window is gone forever.

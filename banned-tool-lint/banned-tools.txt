@@ -4,7 +4,7 @@
 # A `#` line is a comment. Rows are read by run.tlisp; adding a row is the whole
 # act of banning a tool fleet-wide -- there is no second place to edit.
 #
-# SCOPE: pleme-io-owned repos only. akeylesslabs/* and akeyless-community/* are
+# SCOPE: pleme-io-owned repos only. other orgs' repos are
 # other orgs' code and are deliberately NOT covered by this gate (operator
 # decision, 2026-08-01) -- they keep skopeo.
 #

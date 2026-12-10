@@ -20,7 +20,7 @@
 ;; declared itself GitOps-stable must stay that way whatever moved.
 ;;
 ;; Generalized from the repo-local tools/render-determinism.tlisp in
-;; akeylesslabs/helm-charts, whose charts root, fixtures dir, conf suffix and
+;; example-org/helm-charts, whose charts root, fixtures dir, conf suffix and
 ;; namespace were hardcoded strings and are inputs here.
 ;;
 ;; Exit 0 when every listed path rendered identically, 1 otherwise.
@@ -175,7 +175,7 @@
 ;; ci/*-values.yaml, so a chart that wants a second render fixture pays for it
 ;; with a second `ct install` of itself — and any chart whose cluster-scoped
 ;; resources carry fixed names then fails on Helm ownership, which is a real
-;; shape (akeylesslabs/helm-charts' injector: `ClusterRole
+;; shape (example-org/helm-charts' injector: `ClusterRole
 ;; "akyeless-injector-role" ... cannot be imported into the current release`).
 ;; Keeping a render-only fixture outside ci/ lets a chart prove determinism
 ;; without being installed twice to do it.
