@@ -25,6 +25,8 @@ SHELLS = %w[sh bash zsh dash ksh fish csh tcsh]
 
 PLACEHOLDERS = %w[@SPEC_SHA@ @RELEASE@ @SPEC_FILE@ @SOURCE@]
 
+ECO = "github:pleme-io/eco/6cc6afcb324e205bde5ff3da8eb25d49ad004d6c"
+
 @doc """
 short: the twelve-character name of a spec revision, or head when there is none.
 
@@ -498,6 +500,116 @@ def fetch_spec(repo, sha, dir)
   {file:, text: answer[:body]}
 end
 
+@doc """
+spec_named_in: the spec revision a regeneration commit message names on its Spec line, or nil.
+
+    spec_named_in("regen: spec abc\n\nSpec: 70bb89258ac47d31\nRun: x") #=> "70bb89258ac47d31"
+    spec_named_in("chore: nothing") #=> nil
+"""
+def spec_named_in(message)
+  line = first(
+    filter(
+      (l) -> starts_with?(l, "Spec: "),
+      split(to_s(message or ""), line_break)
+    )
+  )
+  if line != nil
+    named = trim(after_first(line, "Spec: "))
+    if named != ""
+      named
+    end
+  end
+end
+
+@doc """
+carry_argv: the eco call that carries every removed API element of the previous spec into the new one as a deprecated no-op and records it in the ledger.
+
+    carry_argv("github:pleme-io/eco/r", {old: "/o.yaml", new: "/n.yaml", ledger: "/l.json", release: "v2", since: "2026-12-10", out: "/c.yaml", sha: "s"})[4] #=> "carry"
+"""
+def carry_argv(eco, c)
+  [
+    "nix",
+    "run",
+    "#{eco}#eco",
+    "--",
+    "carry",
+    "--old",
+    c[:old],
+    "--new",
+    c[:new],
+    "--ledger",
+    c[:ledger],
+    "--release",
+    c[:release],
+    "--since",
+    c[:since],
+    "--out",
+    c[:out],
+    "--spec-sha",
+    c[:sha]
+  ]
+end
+
+def eco_ref()
+  input_or("eco", ECO)
+end
+
+def carried_spec(spec, spec_repo, sha, release, dir)
+  work = path_join(dir, "deprecations.json")
+  if is_file?("deprecations.json")
+    write_file(work, read_file("deprecations.json"))
+  end
+  ledger = if is_file?(work)
+    json_read(read_file(work)) rescue nil
+  end
+  head = trim((run(%w[git log -1 --format=%B]) or {})[:stdout] or "")
+  previous = (ledger or {})["spec"] or spec_named_in(head)
+  old = if previous.nil? or previous == sha
+    spec
+  else
+    fetch_spec(spec_repo, previous, dir)
+  end
+  out = path_join(dir, "carried-#{short(sha)}.yaml")
+  since = trim(must(%w[date -u +%F], "cannot read the date"))
+  must(
+    carry_argv(
+      eco_ref,
+      {
+        old: old[:file],
+        new: spec[:file],
+        ledger: work,
+        release: release or short(sha),
+        since:,
+        out:,
+        sha:
+      }
+    ),
+    "cannot carry the removed API elements forward"
+  )
+  {file: out, text: read_file(out), ledger: work}
+end
+
+def recorded_deprecations(ledger)
+  if ledger != nil and is_file?(ledger)
+    write_file("deprecations.json", read_file(ledger))
+    write_file(
+      "DEPRECATIONS.md",
+      must(
+        [
+          "nix",
+          "run",
+          "#{eco_ref}#eco",
+          "--",
+          "deprecations",
+          "--ledger",
+          "deprecations.json"
+        ],
+        "cannot render the deprecation ledger"
+      )
+    )
+  end
+end
+
 def input_path(name)
   trim(
     must(
@@ -692,12 +804,19 @@ def main()
   dir = getenv("RUNNER_TEMP", "/tmp")
   lock_file = input_or("lock-file", "iac-forge.lock")
   source_input = input("source-input")
-  spec = if sha.nil?
+  fetched = if sha.nil?
     {file: "", text: nil}
   elsif spec_repo.nil?
     fail("factory-regen: spec-repo is required with spec-sha: the spec repository, owner/name")
   else
     fetch_spec(spec_repo, sha, dir)
+  end
+  spec = if sha != nil and
+      source_input.nil? and
+      truthy?(input_or("deprecations", "true"))
+    carried_spec(fetched, spec_repo, sha, release, dir)
+  else
+    fetched
   end
   if source_input != nil
     must(
@@ -745,6 +864,14 @@ def main()
   end
   if commanded
     applied(swaps[:pairs])
+  end
+  if commanded
+    recorded_deprecations(
+      spec[:ledger] or
+        if src != nil and is_file?(path_join(src, "deprecations.json"))
+          path_join(src, "deprecations.json")
+        end
+    )
   end
   patch = input("patch")
   patched = if commanded and patch != nil

@@ -54,6 +54,14 @@ inputs:
     description: 'Consumer-owned paths, one per line: after regeneration each is restored to HEAD (removed when HEAD lacks it) and must then be byte-identical, else the run is red at gate seams. For generators without a seam of their own (iac-forge-cli has --seam).'
     required: false
     default: ''
+  deprecations:
+    description: 'Carry every API element the spec removed into the regeneration as a deprecated no-op, recorded in deprecations.json and DEPRECATIONS.md. Off regenerates from the spec as published.'
+    required: false
+    default: 'true'
+  eco:
+    description: 'The eco flake reference that carries removed elements forward. Empty uses the pinned one.'
+    required: false
+    default: ''
   lock-file:
     description: 'The GS v1 generation lock read for the receipt.'
     required: false
@@ -132,6 +140,8 @@ runs:
         INPUT_SEAMS: ${{ inputs.seams }}
         INPUT_REPLACEMENTS: ${{ inputs.replacements }}
         INPUT_PATCH: ${{ inputs.patch }}
+        INPUT_DEPRECATIONS: ${{ inputs.deprecations }}
+        INPUT_ECO: ${{ inputs.eco }}
         INPUT_PUSH: ${{ inputs.push }}
         INPUT_BRANCH: ${{ inputs.branch }}
         INPUT_AUTHOR_NAME: ${{ inputs.author-name }}
