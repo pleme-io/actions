@@ -599,6 +599,21 @@ def kept_seams?(dir, lines)
   end
 end
 
+@doc """
+patch_applied?: whether a unified diff applies to the work tree at dir; the diff is written to file and applied with git apply.
+
+    patch_applied?("/no/such/dir", "not a diff", "/no/such/dir/p") #=> false
+"""
+def patch_applied?(dir, patch, file)
+  wrote = begin
+    write_file(file, patch)
+    true
+  rescue _e
+    false
+  end
+  wrote and run(["git", "-C", dir, "apply", "--whitespace=nowarn", file])[:ok]
+end
+
 def gated(gates)
   map(
     fn(g)
@@ -702,12 +717,20 @@ def main()
   if commanded
     applied(swaps[:pairs])
   end
+  patch = input("patch")
+  patched = if commanded and patch != nil
+    patch_applied?(".", patch, path_join(dir, "factory-regen.patch"))
+  else
+    true
+  end
   seams = input_lines("seams")
-  kept = commanded and kept_seams?(".", seams)
+  kept = commanded and patched and kept_seams?(".", seams)
   stage = if not generated
     "generate"
   elsif not commanded
     "commands"
+  elsif not patched
+    "patch"
   elsif not kept
     "seams"
   end
@@ -1007,4 +1030,22 @@ test "a red gate carries what the build said, and replacements rewrite every occ
   assert pairs_of("[[\"\",\"b\"]]")[:refused] != nil
   assert pairs_of("[[\"a\",\"b\"],[\"c\",\"d\"]]")[:pairs] == [%w[a b], %w[c d]]
   assert length(tail_of(join(map((_) -> "x", range(0, 2500)), ""))) == 2000
+end
+
+test "a resolver patch applies to the work tree, and one that does not apply is refused"
+  dir = path_join(getenv("TMPDIR", "/tmp"), "factory-regen-patch-test")
+  rm_rf(dir)
+  mkdir_p(dir)
+  g = ["git", "-C", dir, "-c", "user.name=t", "-c", "user.email=t@t"]
+  run(["git", "init", "-q", dir])
+  write_file(path_join(dir, "a.txt"), unlines(%w[one two]))
+  run(append(g, %w[add -A]))
+  run(append(g, %w[commit -q -m base]))
+  good = unlines(
+    ["--- a/a.txt", "+++ b/a.txt", "@@ -1,2 +1,2 @@", " one", "-two", "+three"]
+  )
+  assert patch_applied?(dir, good, path_join(dir, "p1"))
+  assert read_file(path_join(dir, "a.txt")) == unlines(%w[one three])
+  assert not patch_applied?(dir, good, path_join(dir, "p2"))
+  rm_rf(dir)
 end
