@@ -419,6 +419,42 @@ def applied(pairs)
 end
 
 @doc """
+first_red: run each argv in order until one fails: whether all passed, and the failing command with the tail of what it printed.
+
+    first_red([], (_a) -> {ok: false, stdout: "", stderr: ""})[:ok] #=> true
+    first_red([["go", "get", "m"]], (_a) -> {ok: false, stdout: "", stderr: "go: m: unknown revision"})[:detail] #=> "$ go get m\ngo: m: unknown revision"
+"""
+def first_red(argvs, runner)
+  reduce(
+    fn(acc, argv)
+      if not acc[:ok]
+        acc
+      else
+        out = runner(argv)
+        if out[:ok]
+          acc
+        else
+          {
+            ok: false,
+            detail: tail_of(
+              join(
+                filter(
+                  (x) -> trim(x) != "",
+                  ["$ #{join(argv, " ")}", out[:stdout], out[:stderr]]
+                ),
+                line_break
+              )
+            )
+          }
+        end
+      end
+    end,
+    {ok: true, detail: nil},
+    argvs
+  )
+end
+
+@doc """
 receipt_doc: the machine-readable receipt the run uploads: what the judge's WorkOrder names on red.
 
     receipt_doc({sha: "abc", release: "v1", source: "locked", lock: nil, gates: [{name: "g", ok: false}], failed: "g", run_url: "u"}, "o/r", "red", nil)["failed_gate"] #=> "g"
@@ -443,6 +479,7 @@ def receipt_doc(r, repo, outcome, commit)
     ),
     "gates" => map(gate_doc, r[:gates]),
     "failed_gate" => r[:failed],
+    "detail" => r[:detail],
     "seams" => r[:seams] or [],
     "outcome" => outcome,
     "commit" => commit,
@@ -851,13 +888,22 @@ def main()
     "@SOURCE@" => src
   }
   generate = input("generate")
-  generated = generate.nil? or
-    run(append(%w[nix run], laid[:override], [".##{generate}"]))[:ok]
+  gen_run = if generate.nil?
+    {ok: true, detail: nil}
+  else
+    first_red([append(%w[nix run], laid[:override], [".##{generate}"])], run)
+  end
+  generated = gen_run[:ok]
   cmds = commands_of(input("commands"), ctx)
   if cmds[:refused] != nil
     fail(cmds[:refused])
   end
-  commanded = generated and every?((argv) -> run(argv)[:ok], cmds[:argvs])
+  cmd_run = if generated
+    first_red(cmds[:argvs], run)
+  else
+    {ok: false, detail: nil}
+  end
+  commanded = generated and cmd_run[:ok]
   swaps = pairs_of(input("replacements"))
   if swaps[:refused] != nil
     fail(swaps[:refused])
@@ -889,6 +935,15 @@ def main()
     "patch"
   elsif not kept
     "seams"
+  end
+  stage_detail = if stage == "generate"
+    gen_run[:detail]
+  elsif stage == "commands"
+    cmd_run[:detail]
+  elsif stage == "patch"
+    "the proposed patch did not apply to the regenerated tree"
+  elsif stage == "seams"
+    "a consumer-owned path changed after the seams were restored"
   end
   if stage.nil?
     staged_for_gates?(".")
@@ -929,6 +984,7 @@ def main()
     gates:,
     failed:,
     seams: seam_paths(seams),
+    detail: stage_detail,
     run_url: "#{getenv("GITHUB_SERVER_URL", "https://github.com")}/#{getenv("GITHUB_REPOSITORY", "")}/actions/runs/#{getenv("GITHUB_RUN_ID", "")}"
   }
   outcome = outcome_of(changed, failed)
@@ -1236,4 +1292,44 @@ test "staging for the gates makes a generator's new file part of the git tree a 
     "b.rs"
   )
   rm_rf(dir)
+end
+
+test "a red command puts the command and what it printed on the receipt, so a WorkOrder has evidence"
+  ran = first_red(
+    [["true"], %w[go get github.com/pleme-io/auth-go@latest], ["never"]],
+    fn(argv)
+      if argv == ["true"]
+        {ok: true, stdout: "", stderr: ""}
+      elsif argv == ["never"]
+        raise(:refused, "ran past the first red command")
+      else
+        {
+          ok: false,
+          stdout: "",
+          stderr: "go: github.com/pleme-io/auth-go@latest: replacement directory ../auth-go does not exist"
+        }
+      end
+    end
+  )
+  assert ran[:ok] == false
+  doc = receipt_doc(
+    {
+      sha: "s",
+      release: "r",
+      source: "none",
+      lock: nil,
+      gates: [],
+      failed: "commands",
+      detail: ran[:detail],
+      run_url: "u"
+    },
+    "o/r",
+    "red",
+    nil
+  )
+  assert contains?(doc["detail"], "$ go get github.com/pleme-io/auth-go@latest")
+  assert contains?(
+    doc["detail"],
+    "replacement directory ../auth-go does not exist"
+  )
 end
