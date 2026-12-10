@@ -330,6 +330,88 @@ def receipt_of(r)
 end
 
 @doc """
+tail_of: the last 2000 characters of a step's output, the part that names its failure.
+
+    tail_of("short") #=> "short"
+"""
+def tail_of(text)
+  t = to_s(text)
+  n = length(t)
+  if n <= 2000
+    t
+  else
+    moji::slice_chars(t, n - 2000, 2000)
+  end
+end
+
+@doc """
+gate_doc: one gate as the receipt carries it: its name, its verdict, and on red what the build said.
+
+    gate_doc({name: "g", ok: false, detail: "hash mismatch"})["detail"] #=> "hash mismatch"
+"""
+def gate_doc(g)
+  base = {"name" => g[:name], "ok" => g[:ok]}
+  if g[:ok]
+    base
+  else
+    assoc(base, "detail", g[:detail] or "")
+  end
+end
+
+@doc """
+replaced: a text with every [from, to] pair applied in order, each from replaced everywhere it occurs.
+
+    replaced("a=sha256-old;", [["sha256-old", "sha256-new"]]) #=> "a=sha256-new;"
+"""
+def replaced(text, pairs)
+  reduce((t, p) -> replace(t, p[0], p[1]), text, pairs or [])
+end
+
+@doc """
+pairs_of: the [from, to] replacements a JSON input names, or a refusal when it is not a list of string pairs.
+
+    pairs_of("[[\"a\",\"b\"]]")[:pairs] #=> [["a", "b"]]
+    pairs_of("")[:pairs] #=> []
+"""
+def pairs_of(text)
+  doc = if text.nil? or trim(text) == ""
+    []
+  else
+    json_read(text) rescue nil
+  end
+  if list?(doc) and
+      every?(
+        fn(p)
+          list?(p) and
+            length(p) == 2 and
+            string?(p[0]) and
+            string?(p[1]) and
+            p[0] != ""
+        end,
+        doc
+      )
+    {pairs: doc, refused: nil}
+  else
+    {
+      pairs: [],
+      refused: "factory-regen: replacements must be a JSON array of [from, to] string pairs"
+    }
+  end
+end
+
+def applied(pairs)
+  map(
+    fn(p)
+      files = koutei::lines_of(
+        stdout_of(exec_capture("git", "grep", "-l", "-F", "--", p[0]))
+      )
+      map((f) -> write_file(f, replaced(read_file(f), [p])), files)
+    end,
+    pairs
+  )
+end
+
+@doc """
 receipt_doc: the machine-readable receipt the run uploads: what the judge's WorkOrder names on red.
 
     receipt_doc({sha: "abc", release: "v1", source: "locked", lock: nil, gates: [{name: "g", ok: false}], failed: "g", run_url: "u"}, "o/r", "red", nil)["failed_gate"] #=> "g"
@@ -352,7 +434,7 @@ def receipt_doc(r, repo, outcome, commit)
       end,
       lock_rows(r[:lock])
     ),
-    "gates" => map((g) -> {"name" => g[:name], "ok" => g[:ok]}, r[:gates]),
+    "gates" => map(gate_doc, r[:gates]),
     "failed_gate" => r[:failed],
     "seams" => r[:seams] or [],
     "outcome" => outcome,
@@ -374,10 +456,15 @@ def run(argv)
   write_stdout(unlines(["factory-regen: #{join(argv, " ")}"]))
   cap = exec_capture(*argv) rescue nil
   if cap.nil?
-    {ok: false, stdout: "", status: 127}
+    {ok: false, stdout: "", stderr: "cannot start #{first(argv)}", status: 127}
   else
     shown(stderr_of(cap))
-    {ok: status_of(cap) == 0, stdout: stdout_of(cap), status: status_of(cap)}
+    {
+      ok: status_of(cap) == 0,
+      stdout: stdout_of(cap),
+      stderr: stderr_of(cap),
+      status: status_of(cap)
+    }
   end
 end
 
@@ -514,7 +601,14 @@ end
 
 def gated(gates)
   map(
-    (g) -> assoc(g, :ok, run(["nix", "build", "--no-link", g[:ref]])[:ok]),
+    fn(g)
+      r = run(["nix", "build", "--no-link", g[:ref]])
+      if r[:ok]
+        assoc(g, :ok, true)
+      else
+        assoc(assoc(g, :ok, false), :detail, tail_of(r[:stderr]))
+      end
+    end,
     gates
   )
 end
@@ -601,6 +695,13 @@ def main()
     fail(cmds[:refused])
   end
   commanded = generated and every?((argv) -> run(argv)[:ok], cmds[:argvs])
+  swaps = pairs_of(input("replacements"))
+  if swaps[:refused] != nil
+    fail(swaps[:refused])
+  end
+  if commanded
+    applied(swaps[:pairs])
+  end
   seams = input_lines("seams")
   kept = commanded and kept_seams?(".", seams)
   stage = if not generated
@@ -829,7 +930,7 @@ test "the receipt names the generator, each lock row and each gate, and an absen
   assert doc["gates"] ==
     [
       {"name" => "checks.generation", "ok" => true},
-      {"name" => "packages.default", "ok" => false}
+      {"name" => "packages.default", "ok" => false, "detail" => ""}
     ]
 end
 
@@ -884,4 +985,26 @@ test "a seam stays byte-identical through a regeneration, and an undeclared hand
   assert not is_file?(path_join(dir, "module.nix"))
   assert read_file(path_join(dir, "src/api.rs")) == unlines(["generated v1"])
   rm_rf(dir)
+end
+
+test "a red gate carries what the build said, and replacements rewrite every occurrence"
+  assert get(
+    gate_doc(
+      {
+        name: "packages.default",
+        ok: false,
+        detail: "specified: sha256-A got: sha256-B"
+      }
+    ),
+    "detail"
+  ) == "specified: sha256-A got: sha256-B"
+  assert gate_doc({name: "g", ok: true})["detail"].nil?
+  assert replaced(
+    "npmDepsHash = \"sha256-A\"; x = sha256-A",
+    [%w[sha256-A sha256-B]]
+  ) == "npmDepsHash = \"sha256-B\"; x = sha256-B"
+  assert pairs_of("[[\"x\",1]]")[:refused] != nil
+  assert pairs_of("[[\"\",\"b\"]]")[:refused] != nil
+  assert pairs_of("[[\"a\",\"b\"],[\"c\",\"d\"]]")[:pairs] == [%w[a b], %w[c d]]
+  assert length(tail_of(join(map((_) -> "x", range(0, 2500)), ""))) == 2000
 end

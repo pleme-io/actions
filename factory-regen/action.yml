@@ -42,6 +42,10 @@ inputs:
     description: 'Extra flake refs built as gates, one per line, after every flake check and the default package.'
     required: false
     default: ''
+  replacements:
+    description: 'A JSON array of [from, to] string pairs applied to every tracked file after the commands, e.g. a fixed-output hash the build reported. The resolver uses it; empty applies none.'
+    required: false
+    default: ''
   seams:
     description: 'Consumer-owned paths, one per line: after regeneration each is restored to HEAD (removed when HEAD lacks it) and must then be byte-identical, else the run is red at gate seams. For generators without a seam of their own (iac-forge-cli has --seam).'
     required: false
@@ -122,6 +126,7 @@ runs:
         INPUT_VERIFY: ${{ inputs.verify }}
         INPUT_LOCK_FILE: ${{ inputs.lock-file }}
         INPUT_SEAMS: ${{ inputs.seams }}
+        INPUT_REPLACEMENTS: ${{ inputs.replacements }}
         INPUT_PUSH: ${{ inputs.push }}
         INPUT_BRANCH: ${{ inputs.branch }}
         INPUT_AUTHOR_NAME: ${{ inputs.author-name }}
