@@ -368,16 +368,21 @@ def replaced(text, pairs)
 end
 
 @doc """
-pairs_of: the [from, to] replacements a JSON input names, or a refusal when it is not a list of string pairs.
+pairs_of: the [from, to] replacements a JSON input names, as a list of string pairs or as an object from each from to its to (blue writes a list of pairs as an object), or a refusal when it is neither.
 
     pairs_of("[[\"a\",\"b\"]]")[:pairs] #=> [["a", "b"]]
     pairs_of("")[:pairs] #=> []
 """
 def pairs_of(text)
-  doc = if text.nil? or trim(text) == ""
+  read = if text.nil? or trim(text) == ""
     []
   else
     json_read(text) rescue nil
+  end
+  doc = if map?(read)
+    map_entries(read)
+  else
+    read
   end
   if list?(doc) and
       every?(
@@ -1029,6 +1034,8 @@ test "a red gate carries what the build said, and replacements rewrite every occ
   assert pairs_of("[[\"x\",1]]")[:refused] != nil
   assert pairs_of("[[\"\",\"b\"]]")[:refused] != nil
   assert pairs_of("[[\"a\",\"b\"],[\"c\",\"d\"]]")[:pairs] == [%w[a b], %w[c d]]
+  assert pairs_of(json_stringify([%w[sha256-A sha256-B]]))[:pairs] ==
+    [%w[sha256-A sha256-B]]
   assert length(tail_of(join(map((_) -> "x", range(0, 2500)), ""))) == 2000
 end
 
