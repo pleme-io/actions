@@ -619,6 +619,15 @@ def patch_applied?(dir, patch, file)
   wrote and run(["git", "-C", dir, "apply", "--whitespace=nowarn", file])[:ok]
 end
 
+@doc """
+staged_for_gates?: stage every change in the work tree at dir, so a flake gate (which reads a git tree's tracked files only) sees the files a generator added, not just the ones it changed.
+
+    staged_for_gates?("/no/such/dir") #=> false
+"""
+def staged_for_gates?(dir)
+  run(["git", "-C", dir, "add", "-A"])[:ok]
+end
+
 def gated(gates)
   map(
     fn(g)
@@ -738,6 +747,9 @@ def main()
     "patch"
   elsif not kept
     "seams"
+  end
+  if stage.nil?
+    staged_for_gates?(".")
   end
   system = trim(
     must(
@@ -1054,5 +1066,27 @@ test "a resolver patch applies to the work tree, and one that does not apply is 
   assert patch_applied?(dir, good, path_join(dir, "p1"))
   assert read_file(path_join(dir, "a.txt")) == unlines(%w[one three])
   assert not patch_applied?(dir, good, path_join(dir, "p2"))
+  rm_rf(dir)
+end
+
+test "staging for the gates makes a generator's new file part of the git tree a flake reads"
+  dir = path_join(getenv("TMPDIR", "/tmp"), "factory-regen-stage-test")
+  rm_rf(dir)
+  mkdir_p(dir)
+  g = ["git", "-C", dir, "-c", "user.name=t", "-c", "user.email=t@t"]
+  run(["git", "init", "-q", dir])
+  write_file(path_join(dir, "mod.rs"), unlines(["pub mod a;"]))
+  run(append(g, %w[add -A]))
+  run(append(g, %w[commit -q -m base]))
+  write_file(path_join(dir, "b.rs"), unlines(["new"]))
+  assert not contains?(
+    stdout_of(exec_capture("git", "-C", dir, "ls-files")),
+    "b.rs"
+  )
+  assert staged_for_gates?(dir)
+  assert contains?(
+    stdout_of(exec_capture("git", "-C", dir, "ls-files")),
+    "b.rs"
+  )
   rm_rf(dir)
 end
