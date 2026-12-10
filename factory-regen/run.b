@@ -216,6 +216,8 @@ end
 def source_line(r)
   if r[:source] == "overlay"
     "| spec source | ⚠️ | `#{r[:source_input]}` does not hold `#{snapshot_of(r[:sha])}` yet; generated against an overlay of it. The freshness check stays red until the source carries this snapshot. |"
+  elsif r[:source] == "locked" and (r[:sha].nil? or r[:sha] == "")
+    "| spec source | ➖ | no spec-sha given: regenerated at the spec `#{r[:source_input]}` locks |"
   elsif r[:source] == "locked"
     "| spec source | ✅ | `#{r[:source_input]}` holds `#{snapshot_of(r[:sha])}` at its locked revision |"
   else
@@ -579,4 +581,7 @@ test "the lock receipt names the generator and each row, and an absent lock says
   assert contains?(absent, "carries no GS v1 lock")
   assert contains?(absent, "spec fetched directly")
   assert title_of(r) == "regen: spec b7900829ed2e (v5.0.42)"
+  headless = body_of(assoc(assoc(r, :sha, nil), :source, "locked"))
+  assert contains?(headless, "no spec-sha given")
+  assert not contains?(headless, "specs/head.yaml")
 end
