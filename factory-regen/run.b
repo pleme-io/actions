@@ -49,12 +49,12 @@ def snapshot_of(sha)
 end
 
 @doc """
-spec_url: the raw URL of the spec file at one revision of the spec repository.
+spec_url: the GitHub blob of one spec revision. A revision is the git blob sha of the spec file, the name tend, eco and the snapshots use, so one content has one name whichever commit carried it.
 
-    spec_url("akeylesslabs/akeyless-go", "abc", "api/openapi.yaml") #=> "https://raw.githubusercontent.com/akeylesslabs/akeyless-go/abc/api/openapi.yaml"
+    spec_url("akeylesslabs/akeyless-go", "70bb") #=> "https://api.github.com/repos/akeylesslabs/akeyless-go/git/blobs/70bb"
 """
-def spec_url(repo, sha, path)
-  "https://raw.githubusercontent.com/#{repo}/#{sha}/#{path}"
+def spec_url(repo, sha)
+  "https://api.github.com/repos/#{repo}/git/blobs/#{sha}"
 end
 
 @doc """
@@ -385,9 +385,15 @@ def must(argv, why)
   r[:stdout]
 end
 
-def fetch_spec(repo, sha, path, dir)
-  url = spec_url(repo, sha, path)
-  answer = http_request("GET", url, [%w[User-Agent factory-regen]], "", 60000)
+def fetch_spec(repo, sha, dir)
+  url = spec_url(repo, sha)
+  answer = http_request(
+    "GET",
+    url,
+    [%w[User-Agent factory-regen], %w[Accept application/vnd.github.raw]],
+    "",
+    120_000
+  )
   if answer[:status] != 200
     fail("factory-regen: #{url} answered #{answer[:status]}")
   end
@@ -485,7 +491,7 @@ def main()
   spec = if sha.nil?
     {file: "", text: nil}
   else
-    fetch_spec(spec_repo, sha, input_or("spec-path", "api/openapi.yaml"), dir)
+    fetch_spec(spec_repo, sha, dir)
   end
   if source_input != nil
     must(
