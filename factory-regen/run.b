@@ -616,7 +616,22 @@ def patch_applied?(dir, patch, file)
   rescue _e
     false
   end
-  wrote and run(["git", "-C", dir, "apply", "--whitespace=nowarn", file])[:ok]
+  wrote and
+    get(
+      run(
+        [
+          "git",
+          "-C",
+          dir,
+          "apply",
+          "--recount",
+          "--ignore-whitespace",
+          "--whitespace=nowarn",
+          file
+        ]
+      ),
+      :ok
+    )
 end
 
 @doc """
@@ -1066,6 +1081,11 @@ test "a resolver patch applies to the work tree, and one that does not apply is 
   assert patch_applied?(dir, good, path_join(dir, "p1"))
   assert read_file(path_join(dir, "a.txt")) == unlines(%w[one three])
   assert not patch_applied?(dir, good, path_join(dir, "p2"))
+  miscounted = unlines(
+    ["--- a/a.txt", "+++ b/a.txt", "@@ -1,9 +1,9 @@", " one", "-three", "+four"]
+  )
+  assert patch_applied?(dir, miscounted, path_join(dir, "p3"))
+  assert read_file(path_join(dir, "a.txt")) == unlines(%w[one four])
   rm_rf(dir)
 end
 
