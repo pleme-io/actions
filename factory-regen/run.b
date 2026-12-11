@@ -25,7 +25,7 @@ SHELLS = %w[sh bash zsh dash ksh fish csh tcsh]
 
 PLACEHOLDERS = %w[@SPEC_SHA@ @RELEASE@ @SPEC_FILE@ @SOURCE@]
 
-ECO = "github:pleme-io/eco/6cc6afcb324e205bde5ff3da8eb25d49ad004d6c"
+ECO = "github:pleme-io/eco/e934a9031580f35bd1201418e97090e49b2139b5"
 
 @doc """
 short: the twelve-character name of a spec revision, or head when there is none.
