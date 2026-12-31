@@ -1,0 +1,24 @@
+(define out-file (string-append (env-get "TMPDIR" "/tmp") "/changed-charts-" (random-hex 8)))
+
+(define stdlib:gh-output out-file)
+
+(define (written names)
+  (write-file out-file "")
+  (write-outputs names)
+  (string-split (string-trim (read-file out-file)) "\n"))
+
+(deftest "several charts are one output: every line is a key, or inside its own delimiters"
+  (let* ((lines (written (list "a" "b" "c")))
+         (open (car (cdr lines)))
+         (mark (string-replace open "names<<" "")))
+    (assert (equal? (car lines) "matrix=[\"a\",\"b\",\"c\"]") "the matrix is one line")
+    (assert (string-starts-with? open "names<<") "the names open a delimited value")
+    (assert (equal? (cdr (cdr lines)) (list "a" "b" "c" mark)) "each name has its line, then the value is closed")))
+
+(deftest "one chart, and none, are written the same way"
+  (assert (equal? (length (written (list "a"))) 4) "one name")
+  (assert (equal? (car (written (list))) "matrix=[]") "none"))
+
+(deftest "a path gives its chart, and a file beside the charts gives none"
+  (assert (equal? (second-segment "charts/a/values.yaml") "a") "a chart")
+  (assert (equal? (second-segment "charts") "") "no chart"))

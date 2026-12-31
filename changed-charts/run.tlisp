@@ -12,7 +12,8 @@
 ;; charts/ does not republish a chart, and a deleted chart directory is
 ;; not a publishable one.
 ;;
-;; Outputs: matrix (JSON array of changed chart names; "[]" when none)
+;; Outputs: matrix (JSON array of changed chart names; "[]" when none) and
+;; names (the same, one a line)
 
 (define before-raw (string-trim (env-get "BEFORE" "")))
 (define base (string-trim (env-get "BASE" "charts")))
@@ -52,7 +53,7 @@
     ((member-of? seen (car xs)) (dedup (cdr xs) seen))
     (else (dedup (cdr xs) (append seen (list (car xs)))))))
 
-(define changed-dirs
+(define (changed-dirs)
   (dedup
     (filter
       (lambda (d) (not (equal? d "")))
@@ -70,12 +71,18 @@
   (define r (proc:run (list "test" "-f" (string-append base "/" d "/Chart.yaml"))))
   (erro:ok? r))
 
-(define names (filter has-chart-yaml? changed-dirs))
-
-(define matrix
+(define (matrix-of names)
   (string-append "[" (string-join "," (map (lambda (n) (string-append "\"" n "\"")) names)) "]"))
 
-(append-output (string-append "matrix=" matrix))
-(log-info (string-append "changed-charts: " matrix))
+(define (write-outputs names)
+  (emit-output "matrix" (matrix-of names))
+  (emit-output-multiline "names" (string-join "\n" names)))
 
-(append-output (string-append "names=" (string-join "\n" names)))
+(define (main)
+  (let ((names (filter has-chart-yaml? (changed-dirs))))
+    (log-info (string-append "changed-charts: " (matrix-of names)))
+    (write-outputs names)))
+
+(if (equal? (env-get "TLISP_TEST" "") "")
+  (main)
+  (log-info "changed-charts: TLISP_TEST set, main skipped"))
