@@ -98,6 +98,10 @@
     (filter (lambda (d) (not (null? (declared-dependencies (chart-yaml-of d)))))
             (dependency-order path (lambda (d) (local-dependency-dirs d (chart-yaml-of d)))))))
 
+(define (lint-command path has-values?)
+  (append (list "nix" "shell" "nixpkgs#kubernetes-helm" "--command" "helm" "lint" path)
+          (if has-values? (list "-f" (string-append path "/ci/lint-values.yaml")) (list))))
+
 (define (publish-one path)
   ;; lint, package into a per-chart dist dir (a shared dist/ would let one
   ;; chart's tgz be pushed twice while another's is skipped — the glob
@@ -131,8 +135,8 @@
           dep-rc
           (begin
             (define lint-rc
-              (exec-check "nix" "shell" "nixpkgs#kubernetes-helm"
-                          "--command" "helm" "lint" path))
+              (apply exec-check
+                     (lint-command path (file-exists? (string-append path "/ci/lint-values.yaml")))))
             (if (not (= lint-rc 0))
               (begin (log-error (string-append "helm lint failed for " path)) lint-rc)
               (begin
