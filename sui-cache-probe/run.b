@@ -144,7 +144,7 @@ up only when its store answers the worker handshake.
     probe("ssh-ng://root@127.0.0.1", 2, "curl", "") #=> [false, "ssh could not be started: "]
 """
 def probe(url, bound, curl, ssh)
-  probe_substituter(substituter(url), bound / 2.0, curl, ssh)
+  probe_substituter(substituter(url, :any), bound / 2.0, curl, ssh)
 end
 
 @doc """
