@@ -41,7 +41,7 @@
 
 (define (forge-available?) (exec-ok? "nix" "run" ".#forge" "--" "--help"))
 
-(define (file-exists? p) (erro:ok? (proc:run (list "test" "-f" p))))
+(define (file-exists? p) (exec-ok? "test" "-f" p))
 
 (define (helm-sh arg-string)
   (exec-check "nix" "shell" "nixpkgs#kubernetes-helm" "--command" "sh" "-c" arg-string))

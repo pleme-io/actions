@@ -43,3 +43,7 @@
   (assert (equal? (last (lint-command "charts/a" #f)) "charts/a") "a chart without the file is linted as it is")
   (assert (equal? (last (lint-command "charts/a" #t)) "charts/a/ci/lint-values.yaml") "the file is the last word")
   (assert (= (length (lint-command "charts/a" #t)) (+ 2 (length (lint-command "charts/a" #f)))) "-f and the file, nothing else"))
+
+(deftest "a file that is not there is not there"
+  (assert (file-exists? "helm-oci-publish/run.tlisp") "this file is there")
+  (assert (not (file-exists? "helm-oci-publish/no-such-file")) "a missing file is a no"))
