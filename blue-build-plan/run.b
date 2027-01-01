@@ -16,10 +16,21 @@ use(
 
 use("shisutemu", %i[status_of stderr_of])
 
+@doc """
+default_rust_marks: The parts of a derivation's name that tell it builds Rust.
+
+    default_rust_marks[0] #=> "rust_"
+"""
 def default_rust_marks()
   %w[rust_ cargo- -deps- crate-]
 end
 
+@doc """
+header: Which list a line of nix's plan opens, or nil when it opens none.
+
+    header("these 2 derivations will be built:") #=> :build
+    header("/nix/store/a") #=> nil
+"""
 def header(line)
   if contains?(line, "will be built")
     :build
@@ -28,6 +39,9 @@ def header(line)
   end
 end
 
+@doc """
+step: The plan so far with one more line read.
+"""
 def step(acc, line)
   h = header(line)
   section = acc[:section]
@@ -43,19 +57,37 @@ def step(acc, line)
   end
 end
 
+@doc """
+plan_of: The paths nix would build and the ones it would fetch.
+
+    plan_of("")[:build] #=> []
+"""
 def plan_of(text)
   reduce(step, {section: nil, build: [], fetch: []}, lines_of(text))
 end
 
+@doc """
+name_of: The name in a store path, without its hash.
+
+    name_of("/nix/store/abc-hello-2.0") #=> "hello-2.0"
+"""
 def name_of(path)
   base = split(path, "/")[3] or ""
   join(drop(1, split(base, "-")), "-")
 end
 
+@doc """
+rust?: Whether a path's name holds one of the marks.
+
+    rust?("/nix/store/abc-cargo-build", ["cargo-"]) #=> true
+"""
 def rust?(path, marks)
   any?((m) -> contains?(name_of(path), m), marks)
 end
 
+@doc """
+main: Says what a build would build and fetch here. It fails over the budget, or when only blue may build and Rust would.
+"""
 def main()
   installable = input("installable")
   if installable.nil?

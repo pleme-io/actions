@@ -78,6 +78,9 @@ def failed_derivations(lines)
   )
 end
 
+@doc """
+check_before: The check a line's derivation belongs to, named by the line above it, or the derivation itself.
+"""
 def check_before(lines, i)
   above = check_name(
     if i > 0
@@ -103,6 +106,12 @@ def derivation_name(line)
   replace(path_basename(quoted_drv(line)), ".drv", "")
 end
 
+@doc """
+reason_after: Why a derivation failed: the reason nix gives on the next line, or the line itself.
+
+    reason_after(["error", "  Reason: 1 failed"], 0, "error") #=> "1 failed"
+    reason_after(["error "], 0, "error ") #=> "error"
+"""
 def reason_after(lines, i, line)
   next_line = if i + 1 < size(lines)
     trim(lines[i + 1])
@@ -221,6 +230,9 @@ def headline(f)
   end
 end
 
+@doc """
+print_finding: Prints one failed check: its annotation, the end of its log, and what the log names.
+"""
 def print_finding(f)
   annotate("error", headline(f), [["title", f[:check]]])
   write_stdout(

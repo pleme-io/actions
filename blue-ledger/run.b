@@ -30,6 +30,9 @@ def verdict_line(ledger, status)
   end
 end
 
+@doc """
+main: Compares the ledger with the base branch. It fails when recorded debt rose without a receipt.
+"""
 def main()
   ledger = getenv("LEDGER", "gen/test-beside.baseline")
   step = plan(

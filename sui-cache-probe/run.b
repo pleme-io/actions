@@ -204,6 +204,9 @@ def word(b)
   end
 end
 
+@doc """
+main: Finds the first cache that answers, and says whether this run may pull from it and push to it. A cache that is down is skipped and never fails the run.
+"""
 def main()
   urls = origins(
     setting(

@@ -59,6 +59,9 @@ def ran(program, args)
   exec_capture(program, *args) rescue nil
 end
 
+@doc """
+shown: Prints a text, ending it with a line break when it has none.
+"""
 def shown(text)
   if text != ""
     write_stdout(text)
@@ -68,6 +71,9 @@ def shown(text)
   end
 end
 
+@doc """
+main: Runs the program and exits with its code, explaining the code when the caller gave a reason for it. A program that cannot start exits 2.
+"""
 def main()
   program = input("program")
   refused = refusal(program)

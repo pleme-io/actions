@@ -137,10 +137,18 @@ def template_argv(dir, opts)
   )
 end
 
+@doc """
+ok?: Whether a command started and succeeded.
+
+    ok?(nil) #=> false
+"""
 def ok?(cap)
   not cap.nil? and status_of(cap) == 0
 end
 
+@doc """
+show: Prints a command's whole output as one folded group.
+"""
 def show(title, cap)
   write_stdout(unlines(["::group::#{title}"]))
   if cap.nil?
@@ -150,6 +158,9 @@ def show(title, cap)
   end
 end
 
+@doc """
+render: One chart linted and rendered, with its dependencies fetched when it locks any.
+"""
 def render(dir, opts)
   deps = if is_file?("#{dir}/Chart.lock")
     capture(["helm", "dependency", "build", dir])
@@ -169,6 +180,11 @@ def render(dir, opts)
   }
 end
 
+@doc """
+documents: How many documents a render holds, 0 when it failed.
+
+    documents(nil) #=> 0
+"""
 def documents(cap)
   if ok?(cap)
     length(
@@ -179,14 +195,25 @@ def documents(cap)
   end
 end
 
+@doc """
+clean?: Whether a chart's dependencies, lint and render all passed.
+
+    clean?({deps: true, lint: true, template: false}) #=> false
+"""
 def clean?(r)
   r[:deps] and r[:lint] and r[:template]
 end
 
+@doc """
+row: One chart as a row of the summary.
+"""
 def row(r)
   "| #{mark(clean?(r))} | `#{r[:dir]}` | #{mark(r[:lint])} | #{mark(r[:template])} | #{r[:docs]} |"
 end
 
+@doc """
+main: Lints and renders every chart under a path. It fails when one does, and when there is none.
+"""
 def main()
   root = input_or("path", ".")
   charts = top_charts(chart_files(root))

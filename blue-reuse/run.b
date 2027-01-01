@@ -8,6 +8,11 @@ WAIVER = "skip-reuse-ratchet:"
 
 ADOPT = "blue census --reuse . --record --receipt \"first measure\""
 
+@doc """
+waiver_reason: The reason a repository gives for its waiver: nil when it has no waiver, empty when it gives no reason.
+
+    waiver_reason("") #=> nil
+"""
 def waiver_reason(text)
   head = take_while((l) -> not starts_with?(l, "## "), split(text, line_break))
   hits = filter((l) -> includes(l, WAIVER), head)
@@ -23,10 +28,21 @@ def waiver_reason(text)
   end
 end
 
+@doc """
+report_of: The census report, or nil when it cannot be read.
+
+    report_of("not json") #=> nil
+"""
 def report_of(text)
   json_read(text) rescue nil
 end
 
+@doc """
+state_of: How the run went: skipped by a waiver, no blue here, blind, or ran.
+
+    state_of(false, nil, 0, nil) #=> :no_blue
+    state_of(true, nil, 0, nil) #=> :blind
+"""
 def state_of(has_blue, reason, cap_status, doc)
   if reason != nil and reason != ""
     :skipped
@@ -39,26 +55,48 @@ def state_of(has_blue, reason, cap_status, doc)
   end
 end
 
+@doc """
+broken_scopes: The scopes whose count grew or is new.
+
+    broken_scopes({"broken" => [{"scope" => "a"}]}) #=> ["a"]
+"""
 def broken_scopes(doc)
   map((b) -> b["scope"], doc["broken"])
 end
 
+@doc """
+in_broken_row?: Whether a copy lies in a scope that grew.
+
+    in_broken_row?({"broken" => [{"scope" => "a"}]}, {"scope" => "a"}) #=> true
+"""
 def in_broken_row?(doc, finding)
   member?(finding["scope"], broken_scopes(doc))
 end
 
+@doc """
+row_line: One scope that grew, as a row of the summary.
+"""
 def row_line(b)
   "| #{mark(false)} | `#{b["scope"]}` | #{b["verdict"]} | #{b["measured"]} | #{b["recorded"] or "-"} |"
 end
 
+@doc """
+copy_line: One copy as a row of the summary, with its home and its repair.
+"""
 def copy_line(doc, f)
   "| #{mark(not in_broken_row?(doc, f))} | `#{f["file"]}:#{f["line"]}` | `#{f["name"]}` | `#{f["home"]}` | #{f["fix"]} |"
 end
 
+@doc """
+headline: The whole report in one line.
+"""
 def headline(doc)
   "#{mark(doc["broken"] == [])} #{doc["copies"]} copies in #{doc["definitions"]} definitions across #{doc["files"]} files, #{size(doc["broken"])} rows grew or are new, #{doc["waived"]} waived, #{size(doc["blind"])} blind"
 end
 
+@doc """
+summary_text: The whole report as the summary shows it.
+"""
 def summary_text(doc)
   rows = if doc["broken"] == []
     []
@@ -94,10 +132,20 @@ def summary_text(doc)
   )
 end
 
+@doc """
+enforcing?: Whether growth fails the run. It does unless the caller says otherwise.
+
+    enforcing?(nil) #=> true
+"""
 def enforcing?(given)
   given.nil? or truthy?(given)
 end
 
+@doc """
+level_of_copy: The level a copy is annotated at.
+
+    level_of_copy(false) #=> "warning"
+"""
 def level_of_copy(enforce)
   if enforce
     "error"
@@ -106,6 +154,9 @@ def level_of_copy(enforce)
   end
 end
 
+@doc """
+annotate_copy: Marks one copy on its line.
+"""
 def annotate_copy(level, f)
   annotate(
     level,
@@ -114,6 +165,9 @@ def annotate_copy(level, f)
   )
 end
 
+@doc """
+outputs_of: Writes the report's counts as outputs, all zero when there is no report.
+"""
 def outputs_of(state, doc)
   output("state", to_s(state))
   if doc != nil
@@ -133,6 +187,11 @@ def outputs_of(state, doc)
   end
 end
 
+@doc """
+census_args: The census call, held to a baseline when there is one.
+
+    census_args(nil) #=> ["census", "--reuse", ".", "--json"]
+"""
 def census_args(baseline)
   if baseline.nil?
     %w[census --reuse . --json]
@@ -141,6 +200,9 @@ def census_args(baseline)
   end
 end
 
+@doc """
+main: Counts the copies of words the library already has. It fails when a count grew, and a census that cannot run is reported as blind.
+"""
 def main()
   reason = waiver_reason(read_or("CLAUDE.md", ""))
   listed = exec_capture("git", "ls-files", "--", "*.b")
@@ -215,6 +277,11 @@ def main()
   end
 end
 
+@doc """
+doc_of: A census report for the tests.
+
+    doc_of([], [])["copies"] #=> 0
+"""
 def doc_of(broken, findings)
   {
     "adopted" => true,
@@ -228,6 +295,11 @@ def doc_of(broken, findings)
   }
 end
 
+@doc """
+finding: One copy in a scope, for the tests.
+
+    finding("a")["file"] #=> "a.b"
+"""
 def finding(scope)
   {
     "scope" => scope,

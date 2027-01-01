@@ -187,6 +187,9 @@ def title_of(r)
   end
 end
 
+@doc """
+lock_lines: The generator and its lock as rows of the receipt.
+"""
 def lock_lines(r)
   rows = lock_rows(r[:lock])
   if r[:lock].nil?
@@ -206,6 +209,9 @@ def lock_lines(r)
   end
 end
 
+@doc """
+source_line: Where the spec came from, as a row of the receipt. An overlay is red until the source holds the snapshot.
+"""
 def source_line(r)
   if r[:source] == "overlay"
     "| spec source | ❌ | `#{r[:source_input]}` does not hold `#{snapshot_of(r[:sha])}`: generated against an overlay of it, and gate spec-source stays red until the source carries this snapshot |"
@@ -218,6 +224,11 @@ def source_line(r)
   end
 end
 
+@doc """
+passed_word: A gate's result as a word.
+
+    passed_word(true) #=> "passed"
+"""
 def passed_word(ok)
   if ok
     "passed"
@@ -226,6 +237,11 @@ def passed_word(ok)
   end
 end
 
+@doc """
+release_mark: The mark for a release that is named or not.
+
+    release_mark(nil) #=> "➖"
+"""
 def release_mark(release)
   if release.nil? or release == ""
     "➖"
@@ -406,6 +422,9 @@ def pairs_of(text)
   end
 end
 
+@doc """
+applied: Makes every replacement in every file that holds its text.
+"""
 def applied(pairs)
   map(
     fn(p)
@@ -487,6 +506,9 @@ def receipt_doc(r, repo, outcome, commit)
   }
 end
 
+@doc """
+shown: Prints a text, ending it with a line break when it has none.
+"""
 def shown(text)
   if text != nil and text != ""
     write_stdout(text)
@@ -496,6 +518,9 @@ def shown(text)
   end
 end
 
+@doc """
+run: Runs a command and answers with all it said. A command that cannot start answers 127.
+"""
 def run(argv)
   write_stdout(unlines(["factory-regen: #{join(argv, " ")}"]))
   cap = exec_capture(*argv) rescue nil
@@ -512,6 +537,9 @@ def run(argv)
   end
 end
 
+@doc """
+must: What a command printed. It fails the run when the command does.
+"""
 def must(argv, why)
   r = run(argv)
   if not r[:ok]
@@ -520,6 +548,9 @@ def must(argv, why)
   r[:stdout]
 end
 
+@doc """
+fetch_spec: Downloads the spec at one commit into a directory.
+"""
 def fetch_spec(repo, sha, dir)
   url = spec_url(repo, sha)
   answer = http_request(
@@ -587,10 +618,16 @@ def carry_argv(eco, c)
   ]
 end
 
+@doc """
+eco_ref: The flake that holds the generator.
+"""
 def eco_ref()
   input_or("eco", ECO)
 end
 
+@doc """
+carried_spec: The spec with the elements it dropped kept as deprecated, and the ledger of them.
+"""
 def carried_spec(spec, spec_repo, sha, release, dir)
   work = path_join(dir, "deprecations.json")
   if is_file?("deprecations.json")
@@ -626,6 +663,9 @@ def carried_spec(spec, spec_repo, sha, release, dir)
   {file: out, text: read_file(out), ledger: work}
 end
 
+@doc """
+recorded_deprecations: Writes the ledger of deprecated elements and its page into the repository.
+"""
 def recorded_deprecations(ledger)
   if ledger != nil and is_file?(ledger)
     write_file("deprecations.json", read_file(ledger))
@@ -647,6 +687,9 @@ def recorded_deprecations(ledger)
   end
 end
 
+@doc """
+input_path: Where a locked input is in the store.
+"""
 def input_path(name)
   trim(
     must(
@@ -666,6 +709,9 @@ def input_path(name)
   )
 end
 
+@doc """
+overlay: The source with the wanted spec in place. The locked source serves when it holds that spec already; otherwise a copy carries it.
+"""
 def overlay(src, sha, spec_text, dir)
   manifest = read_file(path_join(src, "forge-gen.toml")) rescue nil
   current = spec_path_in(manifest)
@@ -792,6 +838,11 @@ def staged_for_gates?(dir)
   run(["git", "-C", dir, "add", "-A"])[:ok]
 end
 
+@doc """
+gated: Every gate with its result, and the end of its log when it is red.
+
+    gated([]) #=> []
+"""
 def gated(gates)
   map(
     fn(g)
@@ -806,6 +857,9 @@ def gated(gates)
   )
 end
 
+@doc """
+attr_names: The names under a flake attribute, none when it cannot be read.
+"""
 def attr_names(ref)
   r = run(["nix", "eval", "--json", ref, "--apply", "builtins.attrNames"])
   if r[:ok]
@@ -815,6 +869,9 @@ def attr_names(ref)
   end
 end
 
+@doc """
+pushed: Commits the regeneration and pushes it, rebasing once when the branch moved. It answers with the commit, or nil.
+"""
 def pushed(branch, message_file, name, email)
   who = ["-c", "user.name=#{name}", "-c", "user.email=#{email}"]
   must(%w[git add -A], "cannot stage the regeneration")
@@ -834,6 +891,9 @@ def pushed(branch, message_file, name, email)
   end
 end
 
+@doc """
+main: Regenerates the repository from the spec, runs its gates, and pushes only when every one is green. The receipt is written either way.
+"""
 def main()
   sha = input("spec-sha")
   release = input("release")

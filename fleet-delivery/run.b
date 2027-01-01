@@ -1,6 +1,9 @@
 use("koutei", %i[fail input input_or output summary])
 use("shisutemu", %i[status_of stderr_of stdout_of])
 
+@doc """
+must: What a command printed. It fails the run when the command does.
+"""
 def must(what, cmd, *args)
   r = exec_capture(cmd, *args)
   if status_of(r) != 0
@@ -10,6 +13,9 @@ def must(what, cmd, *args)
   stdout_of(r)
 end
 
+@doc """
+required: An input that must be given.
+"""
 def required(name)
   v = input(name)
   if v.nil?
@@ -18,11 +24,21 @@ def required(name)
   v
 end
 
+@doc """
+last_line: The last line that holds something.
+
+    last_line(unlines(["a", "b"])) #=> "b"
+"""
 def last_line(text)
   lines = filter((l) -> trim(l) != "", split(text, line_break))
   trim(lines[length(lines) - 1])
 end
 
+@doc """
+nar_hash_of: The hash nix reports for a path, in either shape nix prints. It is nil when the path is not there.
+
+    nar_hash_of([], "/nix/store/a") #=> nil
+"""
 def nar_hash_of(info, path)
   if list?(info)
     hits = filter((e) -> e["path"] == path, info)
@@ -41,10 +57,18 @@ def nar_hash_of(info, path)
   end
 end
 
+@doc """
+installable: A flake's attribute as nix takes it.
+
+    installable(".", "app") #=> ".#app"
+"""
 def installable(flake, attr)
   "#{flake}##{attr}"
 end
 
+@doc """
+build_closure: Builds the closure and reads its path and hash.
+"""
 def build_closure(flake, system, attr)
   path = last_line(
     must(
@@ -66,6 +90,9 @@ def build_closure(flake, system, attr)
   {system:, storePath: path, narHash: nar}
 end
 
+@doc """
+this_system: The system this machine builds for.
+"""
 def this_system()
   trim(
     must(
@@ -80,6 +107,9 @@ def this_system()
   )
 end
 
+@doc """
+locked: A flake's place in the store, its address and its revision.
+"""
 def locked(flake)
   meta = json_read(
     must("locking #{flake}", "nix", "flake", "metadata", "--json", flake)
@@ -87,22 +117,45 @@ def locked(flake)
   {path: meta["path"], url: meta["url"], rev: meta["locked"]["rev"]}
 end
 
+@doc """
+values_text: The chart values that run a closure.
+"""
 def values_text(store_path)
   json_stringify({image: {repository: "nix:#{store_path}", tag: ""}})
 end
 
+@doc """
+tag_for: The tag for a moment.
+
+    tag_for(7) #=> "v1.7.0"
+"""
 def tag_for(stamp)
   "v1.#{to_s(stamp)}.0"
 end
 
+@doc """
+stage_dir: Where a stage of an app is recorded.
+
+    stage_dir("r", "app", "test") #=> "r/app/test"
+"""
 def stage_dir(root, app, stage)
   path_join(path_join(root, app), stage)
 end
 
+@doc """
+remote: A GitHub repository's address.
+
+    remote("a/b") #=> "https://github.com/a/b.git"
+"""
 def remote(repository)
   "https://github.com/#{repository}.git"
 end
 
+@doc """
+auth_config: The settings that hand git a token through its environment, so the token is in no command line.
+
+    auth_config("x")[0] #=> ["GIT_CONFIG_COUNT", "1"]
+"""
 def auth_config(encoded)
   [
     %w[GIT_CONFIG_COUNT 1],
@@ -111,6 +164,9 @@ def auth_config(encoded)
   ]
 end
 
+@doc """
+git_env: The environment git runs in: the token's settings, or nothing when the caller names its own remote.
+"""
 def git_env()
   if input("remote").nil?
     r = exec_with_stdin("x-access-token:#{required("token")}", "base64")
@@ -123,6 +179,9 @@ def git_env()
   end
 end
 
+@doc """
+git: What a git command printed. It fails the run when git does.
+"""
 def git(what, dir, *args)
   r = exec_with_env(git_env, "git", "-C", dir, *args)
   if status_of(r) != 0
@@ -132,14 +191,23 @@ def git(what, dir, *args)
   stdout_of(r)
 end
 
+@doc """
+try_git: A git command's whole result, also when it fails.
+"""
 def try_git(dir, *args)
   exec_with_env(git_env, "git", "-C", dir, *args)
 end
 
+@doc """
+delivery_remote: The repository the records go to.
+"""
 def delivery_remote()
   input("remote") or remote(required("repository"))
 end
 
+@doc """
+checkout: A fresh clone of the delivery repository, with its committer named.
+"""
 def checkout()
   parent = getenv("RUNNER_TEMP", "/tmp")
   name = "fleet-delivery-#{to_s(now_ms)}"
@@ -169,6 +237,9 @@ def checkout()
   dir
 end
 
+@doc """
+publish: Commits, tags and pushes a record, up to four times when the branch moves meanwhile. It fails when nothing changed.
+"""
 def publish(dir, message, attempt)
   git("staging the record", dir, "add", "-A")
   if status_of(try_git(dir, "diff", "--cached", "--quiet")) == 0
@@ -210,6 +281,9 @@ def publish(dir, message, attempt)
   end
 end
 
+@doc """
+install_chart: Puts the app's chart in the record with its library beside it.
+"""
 def install_chart(source, chart_path, library, dest)
   rm_rf(dest)
   mkdir_p(path_dirname(dest))
@@ -228,6 +302,9 @@ def install_chart(source, chart_path, library, dest)
   must("opening the chart", "chmod", "-R", "u+w", dest)
 end
 
+@doc """
+release_doc: The record of a release: what it was built from, its closure, and the stage it was promoted from.
+"""
 def release_doc(app, stage, source, library, closure, promoted_from)
   doc = {
     app:,
@@ -244,12 +321,18 @@ def release_doc(app, stage, source, library, closure, promoted_from)
   end
 end
 
+@doc """
+write_record: Writes a release into its stage and takes away the health of the one before.
+"""
 def write_record(dir, release, store_path)
   write_file(path_join(dir, "release.json"), json_stringify(release))
   write_file(path_join(dir, "values.yaml"), values_text(store_path))
   rm_rf(path_join(dir, "health.json"))
 end
 
+@doc """
+mode_closure: Builds the closure and, when a cache is named, reads it back from there.
+"""
 def mode_closure()
   closure = build_closure(required("flake"), this_system, required("attr"))
   sub = input("substituter")
@@ -270,6 +353,9 @@ def mode_closure()
   )
 end
 
+@doc """
+mode_record: Builds an app and records it as a stage's release.
+"""
 def mode_record()
   app = required("app")
   stage = required("stage")
@@ -300,6 +386,9 @@ def mode_record()
   summary("#{app} → #{stage}: `#{closure[:storePath]}` at #{tag}")
 end
 
+@doc """
+pod_images: The images of every pod in a namespace, and whether each is ready.
+"""
 def pod_images(namespace)
   doc = json_read(
     must(
@@ -327,11 +416,22 @@ def pod_images(namespace)
   )
 end
 
+@doc """
+names_closure?: Whether an image is the closure, with or without a tag.
+
+    names_closure?("nix:/nix/store/a:", "/nix/store/a") #=> true
+    names_closure?("nix:/nix/store/ab", "/nix/store/a") #=> false
+"""
 def names_closure?(image, store_path)
   bare = "nix:#{store_path}"
   image == bare or starts_with?(image, "#{bare}:")
 end
 
+@doc """
+runs_closure?: Whether a pod runs the closure and every pod that does is ready.
+
+    runs_closure?([], "/nix/store/a") #=> false
+"""
 def runs_closure?(pods, store_path)
   hits = filter(
     (p) -> any?((i) -> names_closure?(i, store_path), p[:images]),
@@ -340,6 +440,11 @@ def runs_closure?(pods, store_path)
   hits != [] and every?((p) -> p[:ready], hits)
 end
 
+@doc """
+answers?: Whether an address answers. No address counts as one that does.
+
+    answers?(nil) #=> true
+"""
 def answers?(url)
   url.nil? or
     exec_ok?(
@@ -354,6 +459,9 @@ def answers?(url)
     )
 end
 
+@doc """
+wait_healthy: Waits until the closure runs and answers, or the deadline passes.
+"""
 def wait_healthy(namespace, store_path, url, deadline)
   pods = pod_images(namespace) rescue []
   if runs_closure?(pods, store_path) and answers?(url)
@@ -366,6 +474,9 @@ def wait_healthy(namespace, store_path, url, deadline)
   end
 end
 
+@doc """
+mode_health: Records whether a stage runs its release healthy, and fails when it does not in time.
+"""
 def mode_health()
   app = required("app")
   stage = required("stage")
@@ -403,6 +514,11 @@ def mode_health()
   end
 end
 
+@doc """
+promotable?: Whether a release was recorded healthy, as this very closure at this very revision.
+
+    promotable?({}, nil, "a") #=> false
+"""
 def promotable?(release, health, rev)
   not health.nil? and
     health["healthy"] == true and
@@ -410,6 +526,9 @@ def promotable?(release, health, rev)
     release["source"]["rev"] == rev
 end
 
+@doc """
+mode_promote: Records an earlier stage's release in this one. It refuses a release that was not healthy there.
+"""
 def mode_promote()
   app = required("app")
   from = required("from-stage")
@@ -453,6 +572,9 @@ def mode_promote()
   )
 end
 
+@doc """
+main: Runs the mode the caller names: closure, record, health or promote.
+"""
 def main()
   mode = required("mode")
   if mode == "closure"

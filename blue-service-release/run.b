@@ -147,6 +147,11 @@ def highest(tags)
   pick_highest(versions, nil)
 end
 
+@doc """
+pick_highest: The newest of the versions, or `best` when none is newer.
+
+    pick_highest([], nil) #=> nil
+"""
 def pick_highest(versions, best)
   if versions == []
     best
@@ -472,6 +477,9 @@ def handler(mode)
   end
 end
 
+@doc """
+head_tags: The tags on the commit checked out.
+"""
 def head_tags()
   filter(
     (l) -> l != "",
@@ -485,6 +493,9 @@ def head_tags()
   )
 end
 
+@doc """
+all_tags: Every tag of the repository.
+"""
 def all_tags()
   filter(
     (l) -> l != "",
@@ -492,6 +503,9 @@ def all_tags()
   )
 end
 
+@doc """
+fetch_tags: Brings the remote's tags here.
+"""
 def fetch_tags()
   must(
     "fetching tags",
@@ -504,10 +518,16 @@ def fetch_tags()
   )
 end
 
+@doc """
+bluefile: The path of the Bluefile that holds the version.
+"""
 def bluefile()
   input_or("bluefile", "Bluefile")
 end
 
+@doc """
+read_package: The package's name and version. It fails when the Bluefile names none.
+"""
 def read_package()
   pkg = package_of(read_file(bluefile))
   if pkg.nil?
@@ -516,6 +536,9 @@ def read_package()
   pkg
 end
 
+@doc """
+mode_bump: Raises the version in the Bluefile, unless the branch moved on or its head is a release already.
+"""
 def mode_bump()
   fetch_tags
   head = trim(must("reading HEAD", "git", "rev-parse", "HEAD"))
@@ -555,6 +578,9 @@ def mode_bump()
   end
 end
 
+@doc """
+publish_release: Tags the release and pushes it with the branch, up to four times when the branch moves meanwhile.
+"""
 def publish_release(branch, name, version, attempt)
   tag = tag_name(version)
   fetch_tags
@@ -586,6 +612,9 @@ def publish_release(branch, name, version, attempt)
   end
 end
 
+@doc """
+mode_tag: Commits what the release changed, then tags and pushes it.
+"""
 def mode_tag()
   pkg = read_package
   version = input_or("version", pkg[:version])
@@ -604,6 +633,9 @@ def mode_tag()
   summary("#{pkg[:name]} #{version} tagged #{tag} on #{branch}")
 end
 
+@doc """
+mode_request_deploy: Asks the consumer's repository to take the new release.
+"""
 def mode_request_deploy()
   names = words(required("flake-input"))
   repository = input_or("consumer-repo", "pleme-io/nix")
@@ -632,6 +664,11 @@ def mode_request_deploy()
   summary("asked #{repository} to bump #{and_list(names)} (HTTP #{code})")
 end
 
+@doc """
+first_failing: The first of the builds that fails, or nil when all pass.
+
+    first_failing([]) #=> nil
+"""
 def first_failing(installables)
   if installables == []
     nil
@@ -660,6 +697,9 @@ def verify_failure(failed)
   )
 end
 
+@doc """
+bump_lock: Updates the inputs, builds what must pass, and pushes the lock. When the branch moved it starts again from there, up to four times.
+"""
 def bump_lock(names, verify, branch, attempt)
   must("updating #{and_list(names)}", *update_argv(names))
   if exec_ok?("git", "diff", "--quiet", "--", "flake.lock")
@@ -713,6 +753,9 @@ def bump_lock(names, verify, branch, attempt)
   end
 end
 
+@doc """
+mode_flake_bump: Updates this repository's lock to the newest of the named inputs.
+"""
 def mode_flake_bump()
   bump_lock(
     words(required("flake-inputs")),
@@ -722,6 +765,9 @@ def mode_flake_bump()
   )
 end
 
+@doc """
+main: Runs the mode the caller names: bump, tag, request-deploy or flake-bump.
+"""
 def main()
   mode = required("mode")
   h = handler(mode)

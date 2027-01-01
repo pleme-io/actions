@@ -147,6 +147,9 @@ def heavy_expr(heavy)
   "cs: map (n: [ n ((cs.${n} ? argv) || builtins.elem n [ #{names} ]) ]) (builtins.attrNames cs)"
 end
 
+@doc """
+checks_of: The flake's checks for a system, each marked heavy or not. It raises `:eval` when nix cannot read them.
+"""
 def checks_of(flake, system, heavy)
   cap = exec_capture(
     "nix",
@@ -162,6 +165,9 @@ def checks_of(flake, system, heavy)
   json_parse(cap.stdout)
 end
 
+@doc """
+main: Deals the checks over the shards and writes the plan.
+"""
 def main()
   system = input_or("system", "x86_64-linux")
   n = count_of(input_or("shards", "6"))

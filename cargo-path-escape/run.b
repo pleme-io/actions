@@ -96,6 +96,9 @@ def escaping(manifest, text)
   )
 end
 
+@doc """
+main: Fails when a Cargo manifest depends on a path outside this repository.
+"""
 def main()
   manifests = filter(
     (p) -> p == "Cargo.toml" or ends_with?(p, "/Cargo.toml"),

@@ -57,6 +57,11 @@ def edge_target(value)
   end
 end
 
+@doc """
+trim_slash: A path without the slashes at its end.
+
+    trim_slash("a//") #=> "a"
+"""
 def trim_slash(path)
   if ends_with?(path, "/")
     trim_slash(strip_suffix(path, "/"))
@@ -106,6 +111,11 @@ def depth_of(depths, name)
   end
 end
 
+@doc """
+child_depth: The depth of the deepest of the targets.
+
+    child_depth([["a", 2]], ["a"]) #=> 2
+"""
 def child_depth(depths, targets)
   reduce((acc, t) -> max(acc, depth_of(depths, t)), 0, targets)
 end
@@ -128,6 +138,9 @@ def settle(nodes, depths)
   end
 end
 
+@doc """
+with_depths: The depths so far with every ready action one deeper than its deepest target.
+"""
 def with_depths(acc, depths, ready)
   if count(ready) == 0
     acc
@@ -141,6 +154,11 @@ def with_depths(acc, depths, ready)
   end
 end
 
+@doc """
+all_settled?: Whether the depth of every target is known.
+
+    all_settled?([["a", 1]], %w[a b]) #=> false
+"""
 def all_settled?(depths, targets)
   not any?((t) -> depth_of(depths, t).nil?, targets)
 end
@@ -226,10 +244,18 @@ def verdict(manifests, bound)
   }
 end
 
+@doc """
+arrow: A chain of actions as a person reads it.
+
+    arrow(%w[a b]) #=> "a → b"
+"""
 def arrow(chain)
   join(chain, " → ")
 end
 
+@doc """
+manifest_paths: Every composite action's manifest under a root.
+"""
 def manifest_paths(root)
   filter(
     fn(p)
@@ -242,6 +268,9 @@ def manifest_paths(root)
   )
 end
 
+@doc """
+main: Fails on a cycle of composite actions, on a chain deeper than the bound, and on a root that holds no action.
+"""
 def main()
   root = input_or("root", ".")
   bound = max_depth
@@ -303,6 +332,11 @@ def main()
   end
 end
 
+@doc """
+manifest: An action that uses others, for the tests.
+
+    manifest("a", [])[:name] #=> "a"
+"""
 def manifest(name, uses)
   {
     name:,

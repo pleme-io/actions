@@ -7,10 +7,21 @@ use(
 
 use("shisutemu", [:stdout_of])
 
+@doc """
+rungs: The rungs of the blueshift, loosest first.
+
+    rungs[0] #=> "dynamic"
+"""
 def rungs()
   %w[dynamic annotated checked restricted]
 end
 
+@doc """
+rank: How high a rung is, -1 for a word that is not one.
+
+    rank("annotated") #=> 1
+    rank("none") #=> -1
+"""
 def rank(rung)
   hits = filter((i) -> rungs[i] == rung, range(0, length(rungs)))
   if hits == []
@@ -20,6 +31,9 @@ def rank(rung)
   end
 end
 
+@doc """
+files: The files to read: the ones the caller names, or every blue file git knows.
+"""
 def files()
   given = input_lines("paths")
   if given == []
@@ -29,6 +43,9 @@ def files()
   end
 end
 
+@doc """
+reading: Where one file stands, and the first thing that holds it back.
+"""
 def reading(file)
   r = json_parse(stdout_of(exec_capture("blue", "shift", "--json", file)))
   held = json_at(r, "holding_back") or []
@@ -55,14 +72,27 @@ def reading(file)
   }
 end
 
+@doc """
+below?: Whether a file stands under the floor.
+
+    below?({rung: "dynamic"}, "checked") #=> true
+"""
 def below?(r, floor)
   rank(r[:rung]) < rank(floor)
 end
 
+@doc """
+row: One file as a row of the summary.
+"""
 def row(r, floor)
   "| #{mark(not below?(r, floor))} | `#{r[:file]}` | #{r[:rung]} | #{r[:typed]}/#{r[:total]} |"
 end
 
+@doc """
+lowest: The lowest rung any file stands on.
+
+    lowest([{rung: "checked"}, {rung: "annotated"}]) #=> "annotated"
+"""
 def lowest(results)
   reduce(
     fn(acc, r)
@@ -77,6 +107,9 @@ def lowest(results)
   )
 end
 
+@doc """
+main: Reads where every file stands, and fails when one is under the floor.
+"""
 def main()
   floor = input_or("floor", "dynamic")
   if rank(floor) < 0

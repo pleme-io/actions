@@ -45,6 +45,9 @@ def count_of(rows)
   length(json_parse(rows))
 end
 
+@doc """
+finish: Writes the matrix and why it ended so, and fails when there is a reason to.
+"""
 def finish(reason, rows, why)
   output("reason", reason)
   output("rows", rows)
@@ -55,6 +58,9 @@ def finish(reason, rows, why)
   end
 end
 
+@doc """
+main: Makes a job matrix of the JSON array a program prints.
+"""
 def main()
   program = input("program")
   if program.nil?

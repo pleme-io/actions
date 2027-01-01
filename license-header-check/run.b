@@ -104,10 +104,18 @@ def verdict(files, manifests, license)
   }
 end
 
+@doc """
+words_of: The words of a text.
+
+    words_of("rs  ts") #=> ["rs", "ts"]
+"""
 def words_of(text)
   filter((w) -> w != "", split(text, " "))
 end
 
+@doc """
+main: Fails when a source file of ours lacks its license header. Files taken from upstream are skipped.
+"""
 def main()
   license = input_or("license", "MIT")
   extensions = words_of(input_or("extensions", "rs ts js py rb sh"))
@@ -142,6 +150,9 @@ def main()
   end
 end
 
+@doc """
+anyhow_manifest: A manifest of a package taken from upstream, for the tests.
+"""
 def anyhow_manifest()
   unlines(
     [
@@ -156,6 +167,9 @@ def anyhow_manifest()
   )
 end
 
+@doc """
+own_manifest: A manifest of a package of ours, for the tests.
+"""
 def own_manifest()
   unlines(
     [
@@ -166,6 +180,11 @@ def own_manifest()
   )
 end
 
+@doc """
+tree: A small tree of files, for the tests.
+
+    length(tree) #=> 4
+"""
 def tree()
   [
     {path: "src/lib.rs", text: "//! upstream"},

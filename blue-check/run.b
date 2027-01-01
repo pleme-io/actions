@@ -17,6 +17,9 @@ use(
 
 use("shisutemu", %i[status_of stdout_of])
 
+@doc """
+files: The files to check: the ones the caller names, or every blue file git knows.
+"""
 def files()
   given = input_lines("paths")
   if given == []
@@ -26,10 +29,18 @@ def files()
   end
 end
 
+@doc """
+severity_of: How bad a diagnostic line is.
+
+    severity_of("{\"severity\": \"error\"}") #=> "error"
+"""
 def severity_of(line)
   json_at(json_parse(line), "severity")
 end
 
+@doc """
+check_file: One file checked and compared with its canonical form, with an annotation for everything found.
+"""
 def check_file(file)
   diagnostics = filter(
     diagnostic?,
@@ -52,18 +63,34 @@ def check_file(file)
   }
 end
 
+@doc """
+total: One count added up over every result.
+
+    total(:errors, [{errors: 1}, {errors: 2}]) #=> 3
+"""
 def total(key, results)
   reduce((acc, r) -> acc + get(r, key), 0, results)
 end
 
+@doc """
+clean?: Whether a file has no error and is in canonical form.
+
+    clean?({errors: 0, canonical: true}) #=> true
+"""
 def clean?(r)
   r[:errors] == 0 and r[:canonical]
 end
 
+@doc """
+row: One file as a row of the summary.
+"""
 def row(r)
   "| #{mark(clean?(r))} | `#{r[:file]}` | #{r[:errors]} | #{r[:warnings]} | #{mark(r[:canonical])} |"
 end
 
+@doc """
+main: Checks every file, and fails on an error or a file out of form.
+"""
 def main()
   results = map(check_file, files)
   errors = total(:errors, results)
