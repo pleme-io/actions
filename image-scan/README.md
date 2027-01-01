@@ -33,6 +33,14 @@ steps:
 | `severity` |  |
 | `vuln-count` |  |
 
+## When the scan is cut off
+
+A scan that fails because of something around it (a dropped connection, a busy
+registry, a database that did not download) is done again after 15, 60 and 180
+seconds, and each further try is a warning in the log. A wrong credential, a
+missing image and a finding are never done again. A scan that never completes
+fails the gate.
+
 ## Configuration via `.pleme-io-release.toml`
 
 Per-repo defaults follow 3-tier precedence:

@@ -52,3 +52,46 @@
   (assert
     (not (gate-rejects? "CRITICAL" "none"))
     "fail-on=none never rejects, even a CRITICAL image"))
+(define (scan-result status stderr) (list (cons "status" status) (cons "stdout" "") (cons "stderr" stderr)))
+
+(define (scans-then results pauses)
+  (let ((left results) (scans 0) (waited (list)))
+    (let ((r (scan-patiently
+               (lambda ()
+                 (let ((now (car left)))
+                   (set! scans (+ scans 1))
+                   (set! left (cdr left))
+                   now))
+               (lambda (secs) (set! waited (append waited (list secs))))
+               pauses)))
+      (list (status-of r) scans waited))))
+
+(define cut-off (scan-result 1 "init error: DB error: failed to download artifact from mirror.gcr.io/aquasec/trivy-db:2: copy error: read: connection reset by peer"))
+
+(deftest "a scan that was cut off is done again after a growing pause, and its answer counts"
+  (assert
+    (equal? (scans-then (list cut-off cut-off (scan-result 0 "")) (list 15 60 180)) (list 0 3 (list 15 60)))
+    "two cuts, then an answer"))
+
+(deftest "a scan that is cut off every time still fails the gate"
+  (assert
+    (equal? (scans-then (list cut-off cut-off cut-off) (list 15 60)) (list 1 3 (list 15 60)))
+    "the last failure is returned"))
+
+(deftest "what fails the same way every time is never done again"
+  (for-each
+    (lambda (said)
+      (assert
+        (equal? (scans-then (list (scan-result 1 said) (scan-result 0 "")) (list 15 60)) (list 1 1 (list)))
+        said))
+    (list
+      "UNAUTHORIZED: authentication required"
+      "MANIFEST_UNKNOWN: manifest unknown"
+      "open .trivyignore: no such file or directory"
+      "exec: \"trivy\": executable file not found in $PATH"
+      "")))
+
+(deftest "a completed scan is never done again"
+  (assert
+    (equal? (scans-then (list (scan-result 0 "connection reset")) (list 15)) (list 0 1 (list)))
+    "one scan"))

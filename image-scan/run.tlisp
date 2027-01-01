@@ -71,6 +71,45 @@
 (define (gate-rejects? severity fail-on)
   (cond ((equal? fail-on "none") #f) (else (>= (severity-rank severity) (severity-rank fail-on)))))
 
+(define around-the-scan
+  (list
+    "failed to download vulnerability DB"
+    "connection reset"
+    "connection refused"
+    "connection timed out"
+    "i/o timeout"
+    "TLS handshake timeout"
+    "unexpected EOF"
+    "no such host"
+    "temporary failure in name resolution"
+    "TOOMANYREQUESTS"
+    "too many requests"
+    "502 Bad Gateway"
+    "503 Service Unavailable"
+    "504 Gateway"))
+
+(define (any-in? said words)
+  (cond
+    ((null? words) #f)
+    ((string-contains? said (car words)) #t)
+    (else (any-in? said (cdr words)))))
+
+(define (around-the-scan? said) (any-in? said around-the-scan))
+
+(define (scan-patiently scan pause pauses)
+  (let ((r (scan)))
+    (if (or (= (status-of r) 0) (null? pauses) (not (around-the-scan? (stderr-of r))))
+      r
+      (begin
+        (log-warn
+          (string-append
+            "the scan was cut off by something around it; again in "
+            (string-format "{}" (car pauses))
+            " s. stderr: "
+            (stderr-of r)))
+        (pause (car pauses))
+        (scan-patiently scan pause (cdr pauses))))))
+
 ;; ── main: every side effect lives here ───────────────────────────
 
 (define go-reachability-ref (env-get "GO_REACHABILITY_REF" "github:pleme-io/substrate#go-reachability"))
@@ -179,7 +218,10 @@
               "json"
               "--quiet")
             target-flag))
-        (r (apply exec-capture (cons "trivy" args))))
+        (r (scan-patiently
+             (lambda () (apply exec-capture (cons "trivy" args)))
+             (lambda (secs) (exec-capture "sleep" (string-format "{}" secs)))
+             (list 15 60 180))))
 
       ;; Gate-0 illegal state (1)+(2): trivy itself failing to run (missing
       ;; binary, unreachable registry, auth failure, a bad --ignorefile
