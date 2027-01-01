@@ -22,3 +22,40 @@
 (deftest "a path gives its chart, and a file beside the charts gives none"
   (assert (equal? (second-segment "charts/a/values.yaml") "a") "a chart")
   (assert (equal? (second-segment "charts") "") "no chart"))
+
+;; A real origin with four commits, and a checkout of the last two, as the runner has it.
+(define root (string-append (env-get "TMPDIR" "/tmp") "/changed-charts-repo-" (random-hex 8)))
+
+(define origin (string-append root "/o"))
+
+(define (must argv) (string-trim (erro:value (proc:must argv))))
+
+(define (in-origin args)
+  (erro:value (proc:must (append (list "git" "-C" origin "-c" "user.name=t" "-c" "user.email=t@t"
+                                       "-c" "commit.gpgsign=false" "-c" "core.hooksPath=/dev/null")
+                                 args))))
+
+(define (commit-chart name)
+  (must (list "mkdir" "-p" (string-append origin "/charts/" name)))
+  (write-file (string-append origin "/charts/" name "/Chart.yaml") name)
+  (in-origin (list "add" "-A"))
+  (in-origin (list "commit" "-q" "-m" name)))
+
+(must (list "mkdir" "-p" origin))
+(in-origin (list "init" "-q" "-b" "main"))
+(in-origin (list "config" "uploadpack.allowAnySHA1InWant" "true"))
+(map commit-chart (list "a" "b" "c" "d"))
+(must (list "git" "clone" "-q" "--depth=2" (string-append "file://" origin) (string-append root "/w")))
+
+(define first-commit (string-trim (in-origin (list "rev-parse" "HEAD~3"))))
+
+(define repo (string-append root "/w"))
+(define before first-commit)
+(define sha "HEAD")
+
+(deftest "a push of several commits reaches behind the checkout, and every chart of it is found"
+  (assert (equal? (changed-dirs) (list "b" "c" "d")) "the three charts of the three commits"))
+
+(deftest "a chart that is gone is not published"
+  (assert (has-chart-yaml? "d") "one that is there")
+  (assert (not (has-chart-yaml? "gone")) "one that is not"))

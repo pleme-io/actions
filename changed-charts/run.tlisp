@@ -26,8 +26,25 @@
 
 (define sha (env-get "SHA" ""))
 
+;; Where the checkout is. A test names another one.
+(define repo ".")
+
+(define (git args) (append (list "git" "-C" repo) args))
+
+;; A checkout holds the last commits only, and a push of several reaches
+;; further back than that: git diff then fails on a base it does not have
+;; (helmworks, three commits in one push, 2027-01-01). Two trees are all a
+;; diff needs, so the base alone is fetched and no history.
+(define (bring-base rev)
+  (if (erro:ok? (proc:must (git (list "cat-file" "-e" (string-append rev "^{commit}")))))
+    rev
+    (begin
+      (log-info (string-append "changed-charts: fetching the base " rev))
+      (proc:run (git (list "fetch" "--no-tags" "--depth=1" "origin" rev)))
+      rev)))
+
 (define (diff-lines)
-  (let ((r (proc:must (list "git" "diff" "--name-only" before sha "--" (string-append base "/")))))
+  (let ((r (proc:must (git (list "diff" "--name-only" (bring-base before) sha "--" (string-append base "/"))))))
     (cond
       ;; A git that cannot run must not read as "no charts changed": the
       ;; silent-skip that lets a delivery pipeline stop publishing and look
@@ -68,7 +85,7 @@
   ;; an errored `test` reads as false — a directory that cannot be probed
   ;; is not publishable this push, and the failure is visible in the diff
   ;; step's own exit if git itself failed (checked above).
-  (define r (proc:run (list "test" "-f" (string-append base "/" d "/Chart.yaml"))))
+  (define r (proc:must (list "test" "-f" (string-append repo "/" base "/" d "/Chart.yaml"))))
   (erro:ok? r))
 
 (define (matrix-of names)
