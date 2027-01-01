@@ -5,7 +5,7 @@
 # its status at BOTH composite boundaries. Regenerate with:
 #     MODE=write <stdlib + output-contract-sync/run.tlisp>
 #
-# actions                397
+# actions                398
 # routing tatara-script  359
 # distinct keys written  369
 # dynamic key expansions 8
@@ -153,6 +153,7 @@ email-notify	tatara-script	run.tlisp	2	2
 envoy-config-validate	tatara-script	run.tlisp	1	1
 esp-idf-build	tatara-script	run.tlisp	1	1
 exec-arg-budget-lint	tatara-script	run.tlisp	8	8
+factory-regen	own-runner	-	0	7
 fastlane-deploy	tatara-script	run.tlisp	1	1
 fastly-cache-purge	tatara-script	run.tlisp	1	1
 ferrite-check	tatara-script	run.tlisp	11	11
