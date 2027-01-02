@@ -1,6 +1,6 @@
 (define out-file (string-append (env-get "TMPDIR" "/tmp") "/changed-charts-" (random-hex 8)))
 
-(define stdlib:gh-output out-file)
+(set! stdlib:gh-output out-file)
 
 (define (written names)
   (write-file out-file "")

@@ -107,6 +107,10 @@ jobs:
       #
       # RE-MEASURED 2026-10-31: 71 files on v0.2.5 at cecc6ae;
       # git-push-with-token/run.test.tlisp makes 72. 61 -> 70.
+      - name: yq on PATH, as helm-bump's action installs it
+        uses: ./nix-tool
+        with:
+          installable: nixpkgs-2405#yq-go
       - uses: ./tlisp-test
         with:
           min-files: "70"
