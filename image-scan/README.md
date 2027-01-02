@@ -23,6 +23,8 @@ steps:
 | Name | Required | Default | Description |
 |---|---|---|---|
 | `fail-on-severity` | no | `HIGH` | Lowest severity that fails the build: LOW | MEDIUM | HIGH | CRITICAL | none |
+| `fail-on-secrets` | no | `false` | A secret found in the image fails the scan; off, it is a warning |
+| `accepted-secrets` | no | — | Secrets that are public on purpose, one per line: `<end of the path>\|<trivy rule>` |
 | `ignore-unfixed` | no | `false` | Skip vulns without an available fix |
 | `image-ref` | yes | — | Image to scan (e.g. ghcr.io/pleme-io/foo:latest) |
 

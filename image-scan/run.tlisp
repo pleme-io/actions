@@ -110,6 +110,35 @@
         (pause (car pauses))
         (scan-patiently scan pause (cdr pauses))))))
 
+;; A secret trivy finds is a line "<target>\t<rule>". An accepted one is
+;; "<end of the path>|<rule>": it names one file and one rule, and it starts
+;; with "/" so it cannot match the tail of another file's name. An entry of
+;; any other shape accepts nothing.
+(define (filled-lines text)
+  (filter (lambda (l) (not (equal? l ""))) (map string-trim (string-split text "\n"))))
+
+(define (accepts? entry secret)
+  (let ((e (string-split entry "|")) (s (string-split secret "\t")))
+    (and
+      (= (length e) 2)
+      (= (length s) 2)
+      (string-prefix? (car e) "/")
+      (string-suffix? (string-append "/" (car s)) (car e))
+      (equal? (nth 1 e) (nth 1 s)))))
+
+(define (accepted? entries secret)
+  (cond
+    ((null? entries) #f)
+    ((accepts? (car entries) secret) #t)
+    (else (accepted? (cdr entries) secret))))
+
+(define (secrets-left secrets entries) (filter (lambda (s) (not (accepted? entries s))) secrets))
+
+;; Only "false" turns the gate off; a misspelled value keeps it on.
+(define (secrets-gate-on? raw) (not (equal? raw "false")))
+
+(define (secrets-code gate left) (if (and gate (not (null? left))) 1 0))
+
 ;; ── main: every side effect lives here ───────────────────────────
 
 (define go-reachability-ref (env-get "GO_REACHABILITY_REF" "github:pleme-io/substrate#go-reachability"))
@@ -431,7 +460,38 @@
                             1)
                           (else (log-info "below threshold — passing") 0))))))))))))))
 
+(define secrets-query ".Results[]? | .Target as $t | .Secrets[]? | \"\\($t)\\t\\(.RuleID)\"")
+
+(define (judge-secrets report gate entries)
+  (let ((r (exec-capture "jq" "-r" secrets-query report)))
+    (if (not (= (status-of r) 0))
+      (begin
+        (log-error (string-append "the secrets in trivy's report could not be read: " (stderr-of r)))
+        1)
+      (let* ((secrets (filled-lines (stdout-of r))) (left (secrets-left secrets entries)))
+        (log-info
+          (string-append
+            "secrets: found="
+            (string-format "{}" (length secrets))
+            " accepted="
+            (string-format "{}" (- (length secrets) (length left)))
+            " gate="
+            (if gate "on" "off")))
+        (for-each
+          (lambda (s) ((if gate log-error log-warn) (string-append "a secret is in the image: " s)))
+          left)
+        (secrets-code gate left)))))
+
+(define (scan-and-judge)
+  (let ((code (main)))
+    (if (= code 0)
+      (judge-secrets
+        (string-append (env-get "RUNNER_TEMP" "/tmp") "/image-scan-trivy-output.json")
+        (secrets-gate-on? (env-get "FAIL_ON_SECRETS" "false"))
+        (filled-lines (env-get "ACCEPTED_SECRETS" "")))
+      code)))
+
 (cond
   ((equal? (env-get "TLISP_TEST" "") "1")
     (log-info "TLISP_TEST=1 — image-scan helpers loaded; main skipped"))
-  (else (exit (main))))
+  (else (exit (scan-and-judge))))

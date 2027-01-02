@@ -95,3 +95,48 @@
   (assert
     (equal? (scans-then (list (scan-result 0 "connection reset")) (list 15)) (list 0 1 (list)))
     "one scan"))
+
+(define go-key "nix/store/abc-go-1.26.4/share/go/src/crypto/x509/platform_root_key.pem\tprivate-key")
+(define go-entry "/src/crypto/x509/platform_root_key.pem|private-key")
+
+(deftest "an accepted secret is one file and one rule, and nothing beside it"
+  (assert (equal? (secrets-left (list go-key) (list go-entry)) (list)) "the named file is accepted")
+  (for-each
+    (lambda (s) (assert (equal? (secrets-left (list s) (list go-entry)) (list s)) s))
+    (list
+      "etc/tls/server.pem\tprivate-key"
+      "src/crypto/x509/other_platform_root_key.pem\tprivate-key"
+      "src/crypto/x509/platform_root_key.pem.bak\tprivate-key"
+      "src/crypto/x509/platform_root_key.pem\taws-access-key-id"))
+  (assert
+    (equal? (secrets-left (list go-key "app/key.pem\tprivate-key") (list go-entry)) (list "app/key.pem\tprivate-key"))
+    "one accepted secret does not cover the next"))
+
+(deftest "an entry that names no file accepts nothing"
+  (for-each
+    (lambda (e) (assert (equal? (secrets-left (list go-key) (list e)) (list go-key)) e))
+    (list "" "|private-key" "/|private-key" "platform_root_key.pem|private-key" "/src/crypto/x509/platform_root_key.pem" ".pem|private-key")))
+
+(deftest "a secret fails the scan only when the gate is on, and a misspelled switch is on"
+  (assert (= (secrets-code #t (list go-key)) 1) "on, a secret left")
+  (assert (= (secrets-code #t (list)) 0) "on, none left")
+  (assert (= (secrets-code #f (list go-key)) 0) "off")
+  (assert (not (secrets-gate-on? "false")) "false is off")
+  (assert (secrets-gate-on? "true") "true is on")
+  (assert (secrets-gate-on? "True") "a misspelled value is on"))
+
+(define (report-file name text)
+  (let ((f (string-append (env-get "TMPDIR" "/tmp") "/" name)))
+    (write-file f text)
+    f))
+
+(deftest "secrets are read from a report of trivy, and a report that cannot be read fails"
+  (let ((found (report-file "image-scan-secrets.json"
+                 "{\"Results\":[{\"Target\":\"app/key.pem\",\"Class\":\"secret\",\"Secrets\":[{\"RuleID\":\"private-key\",\"Severity\":\"HIGH\"}]},{\"Target\":\"bin/x\"}]}"))
+        (clean (report-file "image-scan-clean.json" "{\"Results\":[{\"Target\":\"bin/x\"}]}"))
+        (broken (report-file "image-scan-broken.json" "{")))
+    (assert (= (judge-secrets found #t (list)) 1) "a secret fails")
+    (assert (= (judge-secrets found #f (list)) 0) "a warning when the gate is off")
+    (assert (= (judge-secrets found #t (list "/app/key.pem|private-key")) 0) "accepted by name")
+    (assert (= (judge-secrets clean #t (list)) 0) "no secrets")
+    (assert (= (judge-secrets broken #f (list)) 1) "an unreadable report fails, even when the gate is off")))

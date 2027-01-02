@@ -38,6 +38,14 @@ inputs:
     description: "Path to a .trivyignore-format file of named, tracked exceptions (never a blanket severity loosening — each entry should carry its own justification). Empty = none."
     required: false
     default: ""
+  fail-on-secrets:
+    description: "true = a secret trivy finds in the image (a private key, a token) fails the scan, whatever its severity. Empty or false = it is a warning in the log. Any other value counts as true."
+    required: false
+    default: "false"
+  accepted-secrets:
+    description: "Secrets that are public on purpose, one per line as <end of the path>|<trivy rule>, e.g. /src/crypto/x509/platform_root_key.pem|private-key (the test key Go ships with its own source). Each entry names one file and one rule; the path starts with a slash."
+    required: false
+    default: ""
 
 outputs:
   severity:
@@ -251,6 +259,8 @@ runs:
         IGNORE_FILE: ${{ inputs.ignore-file }}
         VEX_FILE: ${{ inputs.vex }}
         GO_REACHABILITY: ${{ inputs.go-reachability }}
+        FAIL_ON_SECRETS: ${{ inputs.fail-on-secrets || 'false' }}
+        ACCEPTED_SECRETS: ${{ inputs.accepted-secrets }}
         TRIVY_USERNAME: ${{ startsWith(inputs.image-ref, 'ghcr.io/') && github.actor || '' }}
         TRIVY_PASSWORD: ${{ startsWith(inputs.image-ref, 'ghcr.io/') && github.token || '' }}
 
