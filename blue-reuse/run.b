@@ -4,8 +4,14 @@ use("retsu", %i[first size take_while])
 
 use("shisutemu", %i[read_or status_of stderr_of stdout_of])
 
+@doc """
+WAIVER: The word in a commit that lets a copy through, with its reason.
+"""
 WAIVER = "skip-reuse-ratchet:"
 
+@doc """
+ADOPT: The command that starts the record of copies in a repository.
+"""
 ADOPT = "blue census --reuse . --record --receipt \"first measure\""
 
 @doc """

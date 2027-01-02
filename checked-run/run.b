@@ -18,6 +18,9 @@ use("koutei", %i[annotate input input_lines output])
 
 use("shisutemu", %i[status_of stderr_of stdout_of])
 
+@doc """
+SHELLS: The shells a checked command may not start.
+"""
 SHELLS = %w[sh bash zsh dash ksh fish csh tcsh]
 
 @doc """

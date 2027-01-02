@@ -21,10 +21,19 @@ use("retsu", [:first])
 
 use("shisutemu", %i[status_of stderr_of stdout_of])
 
+@doc """
+SHELLS: The shells a declared command may not start.
+"""
 SHELLS = %w[sh bash zsh dash ksh fish csh tcsh]
 
+@doc """
+PLACEHOLDERS: The marks a command may hold for what is known only at the run.
+"""
 PLACEHOLDERS = %w[@SPEC_SHA@ @RELEASE@ @SPEC_FILE@ @SOURCE@]
 
+@doc """
+ECO: The pinned eco that this action runs.
+"""
 ECO = "github:pleme-io/eco/e934a9031580f35bd1201418e97090e49b2139b5"
 
 @doc """
